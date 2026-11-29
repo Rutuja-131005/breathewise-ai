@@ -1,6 +1,0 @@
-{
-  "name": "BreatheWise",
-  "description": "Urban air quality intelligence and winter smog defense platform with hyper-local forecasts, smart routine shifting, and clean commute routing.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
