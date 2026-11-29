@@ -153,8 +153,14 @@ export default function App() {
   }, [airQuality, weather, profile, scale]);
 
   useEffect(() => {
-    void loadEnvironment(location, false);
-    return () => envAbortRef.current?.abort();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void loadEnvironment(location, false);
+    });
+    return () => {
+      active = false;
+      envAbortRef.current?.abort();
+    };
   }, [location, loadEnvironment]);
 
   useEffect(() => {

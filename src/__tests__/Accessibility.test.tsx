@@ -1,10 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { AirQualityForecastChart } from '../components/charts/AirQualityForecastChart';
 import { ImpactProgressChart } from '../components/charts/ImpactProgressChart';
 import { SeverityBadge } from '../components/common/SeverityBadge';
+import { OnboardingProfileForm } from '../components/forms/OnboardingProfileForm';
 import { LandingPage } from '../pages/LandingPage';
 import type {
   HourlyAirQualityPoint,
@@ -186,5 +188,38 @@ describe('WCAG 2.2 AA Accessibility Audit Checks', () => {
 
     await user.tab(); // Brand button
     expect(screen.getByRole('button', { name: 'BreatheWise' })).toHaveFocus();
+  });
+
+  it('passes automated axe-core WCAG 2.1/2.2 AA accessibility audit with zero violations', async () => {
+    const auditLocation: SelectedLocation = {
+      name: 'New Delhi',
+      admin1: 'Delhi',
+      country: 'India',
+      countryCode: 'IN',
+      latitude: 28.6139,
+      longitude: 77.209,
+      timezone: 'Asia/Kolkata',
+    };
+    const { container } = render(
+      <main>
+        <h1>BreatheWise Accessibility Audit</h1>
+        <h2>Household Profile &amp; Preferences</h2>
+        <SeverityBadge severity="good" category="Good" />
+        <SeverityBadge severity="hazardous" category="Hazardous" />
+        <OnboardingProfileForm
+          initialProfile={null}
+          currentLocation={auditLocation}
+          onSave={vi.fn()}
+        />
+      </main>
+    );
+
+    const results = await axe.run(container, {
+      rules: {
+        // JSDOM does not compute CSS background/text color rendering
+        'color-contrast': { enabled: false },
+      },
+    });
+    expect(results.violations).toEqual([]);
   });
 });

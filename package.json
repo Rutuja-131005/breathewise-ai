@@ -12,8 +12,11 @@
     "test": "npm run test:backend && npm run test:frontend",
     "test:backend": "tsx --test server/services/__tests__/apiAndSecurity.test.ts server/services/__tests__/aqiAndEmissions.test.ts server/services/__tests__/integrationsAndSecurity.test.ts server/services/__tests__/qaAudit.test.ts server/services/__tests__/recommendationService.test.ts",
     "test:frontend": "vitest run",
-    "clean": "node -e \"import('fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
-    "lint": "tsc --noEmit"
+    "bench": "tsx scripts/benchmark.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "check": "npm run typecheck && npm run lint && npm run bench && npm test && npm run build",
+    "clean": "node -e \"import('fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\""
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
@@ -29,6 +32,7 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
@@ -36,9 +40,14 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "axe-core": "^4.14.1",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "jsdom": "^29.1.1",
     "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
   }
 }

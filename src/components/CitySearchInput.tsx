@@ -28,7 +28,10 @@ export function CitySearchInput({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const pendingCbRef = useRef(onPendingQueryChange);
-  pendingCbRef.current = onPendingQueryChange;
+
+  useEffect(() => {
+    pendingCbRef.current = onPendingQueryChange;
+  }, [onPendingQueryChange]);
 
   const inputId = useId();
   const listboxId = useId();
@@ -49,10 +52,6 @@ export function CitySearchInput({
     pendingCbRef.current?.(trimmed);
 
     if (trimmed.length < 2) {
-      setResults([]);
-      setError('');
-      setLoading(false);
-      setActiveIndex(-1);
       return;
     }
 
@@ -130,7 +129,16 @@ export function CitySearchInput({
           aria-activedescendant={activeOptionId}
           aria-label={label}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            setQuery(next);
+            if (next.trim().length < 2) {
+              setResults([]);
+              setError('');
+              setLoading(false);
+              setActiveIndex(-1);
+            }
+          }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault();

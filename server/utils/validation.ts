@@ -42,10 +42,18 @@ const INDOOR_FACILITIES: IndoorFacility[] = [
 
 const AQI_SCALES: AqiScale[] = ['us_aqi', 'european_aqi'];
 
+function stripControlChars(value: string): string {
+  let out = '';
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    out += code <= 0x1f || code === 0x7f ? ' ' : value[i];
+  }
+  return out;
+}
+
 export function sanitizeText(input: unknown, maxLength: number): string {
   if (typeof input !== 'string') return '';
-  return input
-    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+  return stripControlChars(input)
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxLength);

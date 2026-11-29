@@ -105,7 +105,11 @@ export function SustainableCommuteModule({
 
   useEffect(() => {
     const controller = new AbortController();
-    void runCalculation(controller.signal);
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) {
+        void runCalculation(controller.signal);
+      }
+    });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roundTrip, baselineMode, airQuality?.observedAt]);

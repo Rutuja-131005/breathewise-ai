@@ -53,18 +53,21 @@ export function InfoModal({ article, onClose }: InfoModalProps) {
   if (!article) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/50 p-4 backdrop-blur-xs"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label="Close dialog backdrop"
+        tabIndex={-1}
+        onClick={onClose}
+        className="fixed inset-0 bg-on-surface/50 backdrop-blur-xs cursor-default"
+      />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="doc-modal-title"
         aria-describedby="doc-modal-summary"
-        className="w-full max-w-lg rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
+        className="relative z-10 w-full max-w-lg rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-6 shadow-xl"
       >
         <div className="flex items-start justify-between gap-4">
           <div>

@@ -114,7 +114,7 @@ async function startServer() {
   }
 
   const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`BreatheWise server listening on http://0.0.0.0:${PORT}`);
+    console.info(`BreatheWise server listening on http://0.0.0.0:${PORT}`);
   });
 
   const shutdown = () => {

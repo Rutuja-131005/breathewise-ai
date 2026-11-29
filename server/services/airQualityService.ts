@@ -1,11 +1,8 @@
 import type {
   AirQualityResponse,
-  AqiScaleInterpretation,
   HourlyAirQualityPoint,
 } from '../../src/types/breathewise.js';
 import {
-  EU_AQI_THRESHOLDS,
-  US_AQI_THRESHOLDS,
   interpretEuropeanAqi,
   interpretUsAqi,
 } from '../../src/utils/aqiThresholds.js';

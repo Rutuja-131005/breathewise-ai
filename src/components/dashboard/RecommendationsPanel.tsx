@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -74,21 +74,26 @@ export function RecommendationsPanel({
   onRefresh,
   onOpenProfile,
 }: RecommendationsPanelProps) {
-  const [explanation, setExplanation] = useState<RecommendationExplanationResponse | null>(
-    null
-  );
+  const bundleKey = `${bundle?.generatedAt ?? 'none'}|${bundle?.scenario ?? 'none'}|${scale}`;
+  const [explanationState, setExplanationState] = useState<{
+    key: string;
+    data: RecommendationExplanationResponse;
+  } | null>(null);
   const [explaining, setExplaining] = useState(false);
-  const [explainError, setExplainError] = useState('');
+  const [explainErrorState, setExplainErrorState] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
 
-  // Clear previous Gemini explanation whenever the underlying decision bundle changes
-  useEffect(() => {
-    setExplanation(null);
-    setExplainError('');
-  }, [bundle?.generatedAt, bundle?.scenario, scale]);
+  const explanation =
+    explanationState?.key === bundleKey ? explanationState.data : null;
+  const explainError =
+    explainErrorState?.key === bundleKey ? explainErrorState.message : '';
 
   const handleExplainWithGemini = async () => {
+    const requestKey = bundleKey;
     setExplaining(true);
-    setExplainError('');
+    setExplainErrorState(null);
     try {
       const result = await explainRecommendations({
         location,
@@ -97,13 +102,15 @@ export function RecommendationsPanel({
         profile,
         preferredScale: scale,
       });
-      setExplanation(result);
+      setExplanationState({ key: requestKey, data: result });
     } catch (err) {
-      setExplainError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to generate a natural-language explanation right now.'
-      );
+      setExplainErrorState({
+        key: requestKey,
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to generate a natural-language explanation right now.',
+      });
     } finally {
       setExplaining(false);
     }
