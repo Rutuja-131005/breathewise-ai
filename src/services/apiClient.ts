@@ -12,6 +12,7 @@ import type {
 } from '../types/breathewise';
 import {
   directCalculateCommute,
+  directExplainRecommendations,
   directFetchEnvironmentData,
   directGenerateRecommendations,
   directSearchCities,
@@ -185,11 +186,11 @@ export async function explainRecommendations(payload: {
       timeoutMs: 25000,
     });
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404) {
-      throw new ApiError(
-        'The Gemini AI Explainer requires the Node.js backend server. Live air quality, weather, 24-hour forecasts, and rule recommendations are operating via direct Open-Meteo telemetry.',
-        503
-      );
+    if (
+      err instanceof ApiError &&
+      (err.status === 404 || err.status === 0 || err.status === 500)
+    ) {
+      return directExplainRecommendations(payload);
     }
     throw err;
   }

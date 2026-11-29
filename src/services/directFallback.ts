@@ -6,6 +6,7 @@ import type {
   EnvironmentBundle,
   HourlyAirQualityPoint,
   RecommendationBundle,
+  RecommendationExplanationResponse,
   SelectedLocation,
   UserProfile,
   WeatherResponse,
@@ -288,4 +289,84 @@ export function directCalculateCommute(
   payload: CommuteCalculationRequest
 ): CommuteCalculationResult {
   return calculateSustainableCommute(payload);
+}
+
+export function directExplainRecommendations(payload: {
+  location: SelectedLocation | null;
+  airQuality: AirQualityResponse | null;
+  weather: WeatherResponse | null;
+  profile: UserProfile | null;
+  preferredScale: AqiScale;
+}): RecommendationExplanationResponse {
+  const bundle = generateDeterministicRecommendations({
+    airQuality: payload.airQuality,
+    weather: payload.weather,
+    profile: payload.profile,
+    preferredScale: payload.preferredScale,
+  });
+
+  if (!bundle.reliable) {
+    return {
+      explanation: `Confident air-quality guidance is currently paused because live telemetry failed verification (${bundle.dataValidation.validationErrors.join(' ') || 'air quality data unavailable'}). Please retry once fresh readings arrive.`,
+      model: 'deterministic-guard',
+      scenario: bundle.scenario,
+      scenarioTitle: bundle.scenarioTitle,
+      safetyRulesEnforced: bundle.safetyRulesLocked,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  const cityLabel = payload.location
+    ? `${payload.location.name}${payload.location.country ? `, ${payload.location.country}` : ''}`
+    : 'your selected city';
+  const aq = payload.airQuality;
+  const activeAqi =
+    payload.preferredScale === 'european_aqi' ? aq?.europeanAqi : aq?.usAqi;
+  const pm25Val = aq?.pollutants.pm25.value;
+  const windVal =
+    bundle.dataValidation.weatherStatus === 'valid' ? payload.weather?.windSpeedKmh : null;
+
+  const sensitiveNotes: string[] = [];
+  if (payload.profile?.hasChildren) sensitiveNotes.push('children');
+  if (payload.profile?.hasOlderAdults) sensitiveNotes.push('older adults');
+  const householdTarget =
+    sensitiveNotes.length > 0
+      ? `for a household including ${sensitiveNotes.join(' and ')}`
+      : `for a ${payload.profile?.householdSize ?? 1}-person household`;
+
+  const topActions = bundle.sections
+    .map((sec) => {
+      const rec = sec.recommendations[0];
+      return rec ? `- **${sec.label}:** ${rec.action} *(${rec.why_it_matters})*` : null;
+    })
+    .filter(Boolean)
+    .join('\n');
+
+  const dispersionText =
+    windVal !== null && windVal !== undefined
+      ? windVal < 7
+        ? `Low wind (${windVal} km/h) indicates weak atmospheric dispersion, so pollutants can linger near street level.`
+        : `Moderate/breezy wind (${windVal} km/h) helps disperse surface-level particulates.`
+      : 'Weather dispersion modifiers were omitted where meteorological data was unavailable.';
+
+  const explanation = [
+    `### Household Air Briefing — ${cityLabel}`,
+    `Current ${activeAqi?.scaleName ?? 'AQI'} is **${activeAqi?.value ?? 'N/A'} (${activeAqi?.category ?? bundle.scenarioTitle})**${pm25Val !== null && pm25Val !== undefined ? ` with **PM2.5 at ${pm25Val} µg/m³**` : ''}. This plan is tailored ${householdTarget} under **${bundle.scenarioTitle}**.`,
+    '',
+    `**Atmospheric Context:** ${dispersionText}`,
+    '',
+    '**Priority Actions Across Your Day:**',
+    topActions,
+    '',
+    `*Locked Safety Directives:* ${bundle.safetyRulesLocked.join(' ')}`,
+  ].join('\n');
+
+  return {
+    explanation,
+    model: 'deterministic-context-brief',
+    scenario: bundle.scenario,
+    scenarioTitle: bundle.scenarioTitle,
+    safetyRulesEnforced: bundle.safetyRulesLocked,
+    generatedAt: new Date().toISOString(),
+  };
 }
