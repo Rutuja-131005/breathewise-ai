@@ -1,13 +1,10 @@
 import {
-  AlertTriangle,
   ArrowUpRight,
   Baby,
-  CheckCircle2,
   CloudSun,
   Info,
   MapPin,
   RefreshCw,
-  ShieldAlert,
   Users,
   Wind,
 } from 'lucide-react';
@@ -19,6 +16,8 @@ import type {
   UserProfile,
   WeatherResponse,
 } from '../types/breathewise';
+import { formatObservedTimestamp } from '../utils/formatting';
+import { SeverityBadge } from './common/SeverityBadge';
 
 interface LiveTelemetryCardProps {
   location: SelectedLocation;
@@ -53,41 +52,16 @@ export function LiveTelemetryCard({
       : airQuality.usAqi
     : null;
 
-  const severityBadgeClass = (() => {
-    switch (activeScale?.severity) {
-      case 'good':
-        return 'bg-secondary-container text-on-secondary-fixed';
-      case 'moderate':
-        return 'bg-surface-container-high text-on-surface';
-      case 'sensitive':
-        return 'bg-surface-container-highest text-on-surface';
-      case 'unhealthy':
-      case 'very_unhealthy':
-      case 'hazardous':
-        return 'bg-error-container text-on-error-container';
-      default:
-        return 'bg-surface-container text-on-surface-variant';
-    }
-  })();
-
-  const formattedTime = airQuality?.observedAt
-    ? new Date(airQuality.observedAt).toLocaleString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : null;
-
+  const formattedTime = formatObservedTimestamp(airQuality?.observedAt);
   const pm25 = airQuality?.pollutants.pm25.value ?? null;
   const pm10 = airQuality?.pollutants.pm10.value ?? null;
 
   return (
     <div className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-6 shadow-sm flex flex-col justify-between">
       <div>
-        {/* Quick Live City Selector (replaces static mock districts with real Open-Meteo cities) */}
+        {/* Quick Live City Selector */}
         <div
-          role="tablist"
+          role="group"
           aria-label="Select live monitoring city"
           className="mb-4 grid grid-cols-3 sm:grid-cols-5 gap-1 rounded-lg bg-surface-container-low p-1"
         >
@@ -98,8 +72,7 @@ export function LiveTelemetryCard({
               <button
                 key={`${city.name}-${city.countryCode}`}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => onSelectLocation(city)}
                 className={`rounded-md px-2 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
                   active
@@ -125,6 +98,7 @@ export function LiveTelemetryCard({
               <p className="mt-0.5 text-xs text-on-surface-variant">
                 Open-Meteo Live Feed
                 {formattedTime ? ` · Updated ${formattedTime}` : ''}
+                {airQuality?.stale ? ' · Stale (>90 min)' : ''}
               </p>
             </div>
           </div>
@@ -135,7 +109,8 @@ export function LiveTelemetryCard({
               onClick={() =>
                 onChangeScale(scale === 'us_aqi' ? 'european_aqi' : 'us_aqi')
               }
-              className="rounded-md bg-surface-container px-2.5 py-1 text-[11px] font-semibold text-on-surface hover:bg-surface-container-high whitespace-nowrap cursor-pointer"
+              aria-label={`Switch AQI scale (currently ${scale === 'us_aqi' ? 'US AQI' : 'European AQI'})`}
+              className="inline-flex min-h-8 items-center rounded-md bg-surface-container px-2.5 py-1 text-[11px] font-semibold text-on-surface hover:bg-surface-container-high whitespace-nowrap cursor-pointer"
               title="Switch AQI scale"
             >
               {scale === 'us_aqi' ? 'US AQI' : 'EU AQI'}
@@ -147,10 +122,21 @@ export function LiveTelemetryCard({
               aria-label="Refresh live air quality data"
               className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-surface-container-low text-on-surface hover:bg-surface-container disabled:opacity-50 cursor-pointer"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
             </button>
           </div>
         </div>
+
+        <span className="sr-only" role="status" aria-live="polite">
+          {loading
+            ? `Refreshing live air quality data for ${location.name}.`
+            : airQuality && activeScale
+            ? `Loaded ${activeScale.scaleName} ${activeScale.value ?? 'unavailable'}, ${activeScale.category}, for ${location.name}.`
+            : ''}
+        </span>
 
         {/* Loading State */}
         {loading && !airQuality && (
@@ -163,7 +149,7 @@ export function LiveTelemetryCard({
           </div>
         )}
 
-        {/* Error State (never silently fakes sample data) */}
+        {/* Error State */}
         {error && !airQuality && !loading && (
           <div
             role="alert"
@@ -200,24 +186,18 @@ export function LiveTelemetryCard({
                   </div>
                 </div>
 
-                <div
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${severityBadgeClass}`}
-                >
-                  {activeScale.severity === 'good' ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  ) : activeScale.severity === 'moderate' ||
-                    activeScale.severity === 'sensitive' ? (
-                    <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  ) : (
-                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  )}
-                  <span className="whitespace-nowrap">{activeScale.category}</span>
-                </div>
+                <SeverityBadge
+                  severity={activeScale.severity}
+                  category={activeScale.category}
+                />
               </div>
 
               {/* Scale Bar */}
               <div className="mt-4">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-container-highest flex">
+                <div
+                  aria-hidden="true"
+                  className="h-2 w-full overflow-hidden rounded-full bg-surface-container-highest flex"
+                >
                   <div className="h-full bg-tertiary-fixed-dim" style={{ width: '25%' }} />
                   <div className="h-full bg-secondary-fixed" style={{ width: '25%' }} />
                   <div className="h-full bg-error" style={{ width: '35%' }} />
@@ -243,7 +223,6 @@ export function LiveTelemetryCard({
               </div>
             </div>
 
-            {/* India / Regional Scale Transparency Disclosure */}
             {activeScale.regionalNotice && (
               <div className="mt-3 flex items-start gap-2 rounded-lg bg-surface-container-high px-3 py-2 text-[11px] leading-snug text-on-surface">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-secondary" aria-hidden="true" />
@@ -251,7 +230,6 @@ export function LiveTelemetryCard({
               </div>
             )}
 
-            {/* Pollutant Breakdown */}
             <div className="mt-3 grid grid-cols-2 gap-3">
               <div className="rounded-lg bg-surface-container p-3.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
@@ -288,7 +266,6 @@ export function LiveTelemetryCard({
               </div>
             </div>
 
-            {/* Weather & Wind Context */}
             {weather && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-container-high px-3.5 py-2.5 text-xs text-on-surface">
                 <span className="inline-flex items-center gap-1.5 font-medium">
@@ -313,7 +290,6 @@ export function LiveTelemetryCard({
         )}
       </div>
 
-      {/* Bottom Profile & Open Full Dashboard Bar */}
       <div className="mt-4 pt-3.5 border-t border-outline-variant/40 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant">
           {profile ? (

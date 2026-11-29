@@ -1,19 +1,4 @@
-import {
-  Activity,
-  Bot,
-  CalendarCheck,
-  Fan,
-  Leaf,
-  Route,
-  UserCog,
-} from 'lucide-react';
-import { GeminiChatPanel } from '../components/chat/GeminiChatPanel';
-import { DashboardOverview } from '../components/dashboard/DashboardOverview';
-import { EnvironmentalImpactModule } from '../components/dashboard/EnvironmentalImpactModule';
-import { IndoorAirModule } from '../components/dashboard/IndoorAirModule';
-import { RecommendationsPanel } from '../components/dashboard/RecommendationsPanel';
-import { SustainableCommuteModule } from '../components/dashboard/SustainableCommuteModule';
-import { OnboardingProfileForm } from '../components/forms/OnboardingProfileForm';
+import { lazy, Suspense } from 'react';
 import type {
   AirQualityResponse,
   AqiScale,
@@ -25,13 +10,43 @@ import type {
   WeatherResponse,
 } from '../types/breathewise';
 
+const DashboardOverview = lazy(() =>
+  import('../components/dashboard/DashboardOverview').then((m) => ({
+    default: m.DashboardOverview,
+  }))
+);
+const RecommendationsPanel = lazy(() =>
+  import('../components/dashboard/RecommendationsPanel').then((m) => ({
+    default: m.RecommendationsPanel,
+  }))
+);
+const IndoorAirModule = lazy(() =>
+  import('../components/dashboard/IndoorAirModule').then((m) => ({
+    default: m.IndoorAirModule,
+  }))
+);
+const SustainableCommuteModule = lazy(() =>
+  import('../components/dashboard/SustainableCommuteModule').then((m) => ({
+    default: m.SustainableCommuteModule,
+  }))
+);
+const EnvironmentalImpactModule = lazy(() =>
+  import('../components/dashboard/EnvironmentalImpactModule').then((m) => ({
+    default: m.EnvironmentalImpactModule,
+  }))
+);
+const OnboardingProfileForm = lazy(() =>
+  import('../components/forms/OnboardingProfileForm').then((m) => ({
+    default: m.OnboardingProfileForm,
+  }))
+);
+
 export type WorkspaceTab =
   | 'overview'
   | 'recommendations'
   | 'indoor'
   | 'commute'
   | 'impact'
-  | 'assistant'
   | 'profile';
 
 interface WorkspacePageProps {
@@ -60,15 +75,14 @@ interface WorkspacePageProps {
   onSaveFilterState: (next: FilterMaintenanceState) => void;
 }
 
-const TABS: Array<{ id: WorkspaceTab; label: string; icon: typeof Activity }> = [
-  { id: 'overview', label: 'Live Air & Weather', icon: Activity },
-  { id: 'recommendations', label: 'Daily Plan', icon: CalendarCheck },
-  { id: 'indoor', label: 'Indoor Air', icon: Fan },
-  { id: 'commute', label: 'Commute Planner', icon: Route },
-  { id: 'impact', label: 'Impact Dashboard', icon: Leaf },
-  { id: 'assistant', label: 'Gemini Assistant', icon: Bot },
-  { id: 'profile', label: 'Household Profile', icon: UserCog },
-];
+function ModuleFallback() {
+  return (
+    <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading module">
+      <div className="h-28 rounded-xl bg-surface-container-low" />
+      <div className="h-56 rounded-xl bg-surface-container-low" />
+    </div>
+  );
+}
 
 export function WorkspacePage({
   activeTab,
@@ -102,12 +116,11 @@ export function WorkspacePage({
     : null;
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-8 lg:px-8">
-      {/* Workspace Contextual Header */}
+    <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-6 py-8 lg:px-8 focus:outline-none">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-secondary">
-            BreatheWise Assistant Workspace
+            BreatheWise Workspace
           </p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-on-surface sm:text-3xl">
             {location.name}
@@ -130,39 +143,8 @@ export function WorkspacePage({
         </div>
       </div>
 
-      {/* Responsive Sidebar + Content Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Sidebar Navigation (horizontal scroll on mobile, sticky rail on desktop) */}
-        <aside className="lg:col-span-3">
-          <nav
-            aria-label="Workspace Modules"
-            className="flex gap-1.5 overflow-x-auto rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-2 lg:sticky lg:top-20 lg:flex-col"
-          >
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => onSelectTab(tab.id)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    isActive
-                      ? 'bg-secondary text-on-secondary'
-                      : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
-
-        {/* Main Active Module Viewport */}
-        <section className="min-w-0 lg:col-span-9">
+      <section className="min-w-0">
+        <Suspense fallback={<ModuleFallback />}>
           {activeTab === 'overview' && (
             <DashboardOverview
               location={location}
@@ -194,6 +176,7 @@ export function WorkspacePage({
 
           {activeTab === 'indoor' && (
             <IndoorAirModule
+              location={location}
               airQuality={airQuality}
               profile={profile}
               filterState={filterState}
@@ -218,16 +201,6 @@ export function WorkspacePage({
             />
           )}
 
-          {activeTab === 'assistant' && (
-            <GeminiChatPanel
-              location={location}
-              airQuality={airQuality}
-              weather={weather}
-              profile={profile}
-              scale={scale}
-            />
-          )}
-
           {activeTab === 'profile' && (
             <div className="space-y-4">
               <div>
@@ -248,8 +221,8 @@ export function WorkspacePage({
               />
             </div>
           )}
-        </section>
-      </div>
+        </Suspense>
+      </section>
     </main>
   );
 }

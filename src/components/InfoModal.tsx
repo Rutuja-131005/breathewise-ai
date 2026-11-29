@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Check, X } from 'lucide-react';
 import type { DocArticle } from '../data/breathewiseData';
 
@@ -8,13 +8,46 @@ interface InfoModalProps {
 }
 
 export function InfoModal({ article, onClose }: InfoModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (!article) return;
+
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    closeButtonRef.current?.focus();
+
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      previouslyFocused?.focus?.();
+    };
   }, [article, onClose]);
 
   if (!article) return null;
@@ -22,12 +55,14 @@ export function InfoModal({ article, onClose }: InfoModalProps) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/50 p-4 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="doc-modal-title"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="doc-modal-title"
+        aria-describedby="doc-modal-summary"
         className="w-full max-w-lg rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -41,16 +76,19 @@ export function InfoModal({ article, onClose }: InfoModalProps) {
             </h2>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Close documentation dialog"
             className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-outline-variant/60 text-on-surface hover:bg-surface-container cursor-pointer"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        <p className="mt-3 text-sm leading-relaxed text-on-surface-variant">{article.summary}</p>
+        <p id="doc-modal-summary" className="mt-3 text-sm leading-relaxed text-on-surface-variant">
+          {article.summary}
+        </p>
 
         <ul className="mt-4 space-y-2.5 border-t border-outline-variant/40 pt-4">
           {article.points.map((point) => (

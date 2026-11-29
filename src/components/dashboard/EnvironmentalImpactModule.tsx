@@ -180,8 +180,12 @@ export function EnvironmentalImpactModule({
           {records.length > 0 && (
             <button
               type="button"
-              onClick={onClearAll}
-              className="text-xs font-semibold text-error hover:underline underline-offset-4 cursor-pointer"
+              onClick={() => {
+                onClearAll();
+                setFeedback('Cleared all sustainable commute and activity history.');
+                window.setTimeout(() => setFeedback(''), 3500);
+              }}
+              className="inline-flex min-h-8 items-center text-xs font-semibold text-error hover:underline underline-offset-4 cursor-pointer"
             >
               Clear All History
             </button>
@@ -221,11 +225,15 @@ export function EnvironmentalImpactModule({
                     <td className="py-2.5 text-right">
                       <button
                         type="button"
-                        onClick={() => onDeleteRecord(rec.id)}
+                        onClick={() => {
+                          onDeleteRecord(rec.id);
+                          setFeedback(`Removed record "${rec.label}".`);
+                          window.setTimeout(() => setFeedback(''), 3000);
+                        }}
                         aria-label={`Delete record ${rec.label}`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-on-surface-variant hover:bg-error-container hover:text-on-error-container cursor-pointer"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-on-surface-variant hover:bg-error-container hover:text-on-error-container cursor-pointer"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </td>
                   </tr>

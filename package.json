@@ -9,7 +9,9 @@
     "start": "tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "tsx --test server/services/__tests__/*.test.ts",
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:backend": "tsx --test server/services/__tests__/apiAndSecurity.test.ts server/services/__tests__/aqiAndEmissions.test.ts server/services/__tests__/integrationsAndSecurity.test.ts server/services/__tests__/qaAudit.test.ts server/services/__tests__/recommendationService.test.ts",
+    "test:frontend": "vitest run",
     "clean": "node -e \"import('fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
     "lint": "tsc --noEmit"
   },
@@ -27,11 +29,16 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "jsdom": "^29.1.1",
     "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

@@ -1,23 +1,22 @@
 import { useState } from 'react';
 import {
-  AlertTriangle,
-  CheckCircle2,
   CloudSun,
   Droplets,
   Info,
   RefreshCw,
-  ShieldAlert,
   Thermometer,
   Wind,
 } from 'lucide-react';
 import { AirQualityForecastChart } from '../charts/AirQualityForecastChart';
 import { CitySearchInput } from '../CitySearchInput';
+import { SeverityBadge } from '../common/SeverityBadge';
 import type {
   AirQualityResponse,
   AqiScale,
   SelectedLocation,
   WeatherResponse,
 } from '../../types/breathewise';
+import { formatObservedTimestamp } from '../../utils/formatting';
 
 interface DashboardOverviewProps {
   location: SelectedLocation;
@@ -50,28 +49,11 @@ export function DashboardOverview({
       : airQuality.usAqi
     : null;
 
-  const formattedObserved = airQuality?.observedAt
-    ? new Date(airQuality.observedAt).toLocaleString(undefined, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      })
-    : 'Unavailable';
-
-  const severityStyles = (() => {
-    switch (activeScale?.severity) {
-      case 'good':
-        return 'bg-secondary-container text-on-secondary-fixed';
-      case 'moderate':
-      case 'sensitive':
-        return 'bg-surface-container-high text-on-surface';
-      case 'unhealthy':
-      case 'very_unhealthy':
-      case 'hazardous':
-        return 'bg-error-container text-on-error-container';
-      default:
-        return 'bg-surface-container text-on-surface-variant';
-    }
-  })();
+  const formattedObserved =
+    formatObservedTimestamp(airQuality?.observedAt, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }) ?? 'Unavailable';
 
   const pollutantList = airQuality
     ? [
@@ -85,7 +67,6 @@ export function DashboardOverview({
 
   return (
     <div className="space-y-6">
-      {/* Location Selection & Controls */}
       <div className="rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-5">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
           <div className="lg:col-span-8">
@@ -104,6 +85,7 @@ export function DashboardOverview({
             >
               <button
                 type="button"
+                aria-pressed={scale === 'us_aqi'}
                 onClick={() => onChangeScale('us_aqi')}
                 className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   scale === 'us_aqi'
@@ -115,6 +97,7 @@ export function DashboardOverview({
               </button>
               <button
                 type="button"
+                aria-pressed={scale === 'european_aqi'}
                 onClick={() => onChangeScale('european_aqi')}
                 className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   scale === 'european_aqi'
@@ -130,16 +113,26 @@ export function DashboardOverview({
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant/70 bg-surface-container-lowest px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container-low disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              aria-label="Refresh live air quality and weather data"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-outline-variant/70 bg-surface-container-lowest px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container-low disabled:opacity-50 whitespace-nowrap cursor-pointer"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
               <span>Refresh</span>
             </button>
           </div>
         </div>
+        <span className="sr-only" role="status" aria-live="polite">
+          {loading
+            ? `Loading environmental readings for ${location.name}.`
+            : airQuality && activeScale
+            ? `Showing ${activeScale.scaleName} ${activeScale.value ?? 'unavailable'} (${activeScale.category}) for ${location.name}.`
+            : ''}
+        </span>
       </div>
 
-      {/* Error Alerts */}
       {(errors.general || errors.airQuality || errors.weather) && (
         <div
           role="alert"
@@ -152,7 +145,6 @@ export function DashboardOverview({
         </div>
       )}
 
-      {/* Loading Skeleton */}
       {loading && !airQuality && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 animate-pulse" aria-busy="true">
           <div className="h-52 rounded-xl bg-surface-container-low lg:col-span-7" />
@@ -160,10 +152,8 @@ export function DashboardOverview({
         </div>
       )}
 
-      {/* Primary Live AQ + Weather Row */}
       {(airQuality || weather) && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Air Quality Card */}
           <div className="rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-6 lg:col-span-7">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-outline-variant/40 pb-4">
               <div>
@@ -200,22 +190,12 @@ export function DashboardOverview({
                     </div>
                   </div>
 
-                  <div
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${severityStyles}`}
-                  >
-                    {activeScale.severity === 'good' ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    ) : activeScale.severity === 'moderate' ||
-                      activeScale.severity === 'sensitive' ? (
-                      <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>{activeScale.category}</span>
-                  </div>
+                  <SeverityBadge
+                    severity={activeScale.severity}
+                    category={activeScale.category}
+                  />
                 </div>
 
-                {/* Secondary index comparison */}
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-on-surface-variant">
                   <span>
                     US AQI:{' '}
@@ -233,7 +213,6 @@ export function DashboardOverview({
                   </span>
                 </div>
 
-                {/* Provider-aware India / CPCB notice */}
                 {activeScale.regionalNotice && (
                   <div className="flex items-start gap-2 rounded-lg bg-surface-container-high p-3 text-xs leading-relaxed text-on-surface">
                     <Info className="mt-0.5 h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
@@ -242,7 +221,10 @@ export function DashboardOverview({
                 )}
 
                 {airQuality.stale && (
-                  <div className="rounded-lg bg-error-container/70 p-3 text-xs font-semibold text-on-error-container">
+                  <div
+                    role="alert"
+                    className="rounded-lg bg-error-container/70 p-3 text-xs font-semibold text-on-error-container"
+                  >
                     Observation timestamp is older than 90 minutes. Refresh to check for newer
                     readings.
                   </div>
@@ -264,7 +246,6 @@ export function DashboardOverview({
             )}
           </div>
 
-          {/* Live Weather Card */}
           <div className="rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-6 lg:col-span-5 flex flex-col justify-between">
             <div>
               <div className="flex items-start justify-between gap-3 border-b border-outline-variant/40 pb-4">
@@ -338,7 +319,6 @@ export function DashboardOverview({
         </div>
       )}
 
-      {/* Multi-Pollutant Grid */}
       {airQuality && (
         <div className="rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -372,7 +352,6 @@ export function DashboardOverview({
         </div>
       )}
 
-      {/* 24-Hour Recharts Forecast */}
       {airQuality && (
         <div className="rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -386,9 +365,14 @@ export function DashboardOverview({
               </p>
             </div>
 
-            <div className="inline-flex rounded-lg bg-surface-container-low p-1">
+            <div
+              role="group"
+              aria-label="Forecast chart metric"
+              className="inline-flex rounded-lg bg-surface-container-low p-1"
+            >
               <button
                 type="button"
+                aria-pressed={chartMetric === 'aqi'}
                 onClick={() => setChartMetric('aqi')}
                 className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   chartMetric === 'aqi'
@@ -400,6 +384,7 @@ export function DashboardOverview({
               </button>
               <button
                 type="button"
+                aria-pressed={chartMetric === 'pm25'}
                 onClick={() => setChartMetric('pm25')}
                 className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   chartMetric === 'pm25'
@@ -416,6 +401,7 @@ export function DashboardOverview({
             hourly={airQuality.hourly}
             scale={scale}
             metricMode={chartMetric}
+            timezone={location.timezone}
           />
         </div>
       )}

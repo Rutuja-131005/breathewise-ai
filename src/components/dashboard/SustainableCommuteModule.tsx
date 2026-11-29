@@ -11,7 +11,7 @@ import {
   TrainFront,
   Users,
 } from 'lucide-react';
-import { calculateCommuteImpact } from '../../services/apiClient';
+import { calculateCommuteImpact, isAbortError } from '../../services/apiClient';
 import { getLocalDateKey } from '../../services/storageService';
 import type {
   AirQualityResponse,
@@ -22,20 +22,13 @@ import type {
   ImpactRecord,
   UserProfile,
 } from '../../types/breathewise';
+import { DEFAULT_EMISSION_FACTORS } from '../../utils/aqiThresholds';
 
 interface SustainableCommuteModuleProps {
   airQuality: AirQualityResponse | null;
   profile: UserProfile | null;
   onLogCommute: (record: Omit<ImpactRecord, 'id' | 'timestamp'>) => void;
 }
-
-const DEFAULT_FACTORS: EmissionFactors = {
-  private_vehicle: 171,
-  carpool: 68,
-  public_transit: 41,
-  cycling: 0,
-  walking: 0,
-};
 
 const MODE_ICON = {
   private_vehicle: Car,
@@ -61,14 +54,14 @@ export function SustainableCommuteModule({
   const [roundTrip, setRoundTrip] = useState<boolean>(true);
   const [baselineMode, setBaselineMode] =
     useState<Exclude<CommuteMethod, 'remote'>>(initialBaseline);
-  const [factors, setFactors] = useState<EmissionFactors>(DEFAULT_FACTORS);
+  const [factors, setFactors] = useState<EmissionFactors>(DEFAULT_EMISSION_FACTORS);
   const [showFactors, setShowFactors] = useState<boolean>(false);
   const [result, setResult] = useState<CommuteCalculationResult | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [loggedFeedback, setLoggedFeedback] = useState<string>('');
 
-  const runCalculation = async () => {
+  const runCalculation = async (signal?: AbortSignal) => {
     const parsedDist = Number(distanceKm);
     if (!Number.isFinite(parsedDist) || parsedDist < 0.2 || parsedDist > 300) {
       setError('Enter a valid one-way commute distance between 0.2 and 300 km.');
@@ -78,31 +71,42 @@ export function SustainableCommuteModule({
     setLoading(true);
     setError('');
     try {
-      const data = await calculateCommuteImpact({
-        distanceKm: parsedDist,
-        roundTrip,
-        baselineMode,
-        emissionFactors: factors,
-        airQualityContext: airQuality
-          ? {
-              usAqi: airQuality.usAqi.value,
-              pm25: airQuality.pollutants.pm25.value,
-              observedAt: airQuality.observedAt,
-            }
-          : undefined,
-      });
-      setResult(data);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Unable to calculate commute emissions.'
+      const data = await calculateCommuteImpact(
+        {
+          distanceKm: parsedDist,
+          roundTrip,
+          baselineMode,
+          emissionFactors: factors,
+          airQualityContext: airQuality
+            ? {
+                usAqi: airQuality.usAqi.value,
+                pm25: airQuality.pollutants.pm25.value,
+                observedAt: airQuality.observedAt,
+              }
+            : undefined,
+        },
+        { signal }
       );
+      if (!signal?.aborted) {
+        setResult(data);
+      }
+    } catch (err) {
+      if (!signal?.aborted && !isAbortError(err)) {
+        setError(
+          err instanceof Error ? err.message : 'Unable to calculate commute emissions.'
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    void runCalculation();
+    const controller = new AbortController();
+    void runCalculation(controller.signal);
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roundTrip, baselineMode, airQuality?.observedAt]);
 
@@ -189,9 +193,14 @@ export function SustainableCommuteModule({
             </select>
           </div>
 
-          <div className="flex items-center gap-2 rounded-lg bg-surface-container-low p-1">
+          <div
+            role="group"
+            aria-label="Trip direction"
+            className="flex items-center gap-2 rounded-lg bg-surface-container-low p-1"
+          >
             <button
               type="button"
+              aria-pressed={!roundTrip}
               onClick={() => setRoundTrip(false)}
               className={`flex-1 rounded-md py-2 text-xs font-semibold transition-colors cursor-pointer ${
                 !roundTrip
@@ -203,6 +212,7 @@ export function SustainableCommuteModule({
             </button>
             <button
               type="button"
+              aria-pressed={roundTrip}
               onClick={() => setRoundTrip(true)}
               className={`flex-1 rounded-md py-2 text-xs font-semibold transition-colors cursor-pointer ${
                 roundTrip
@@ -241,10 +251,14 @@ export function SustainableCommuteModule({
                 ] as const
               ).map(([key, label]) => (
                 <div key={key}>
-                  <label className="mb-1 block text-[11px] font-medium text-on-surface-variant">
+                  <label
+                    htmlFor={`factor-${key}`}
+                    className="mb-1 block text-[11px] font-medium text-on-surface-variant"
+                  >
                     {label}
                   </label>
                   <input
+                    id={`factor-${key}`}
                     type="number"
                     min={0}
                     max={1000}

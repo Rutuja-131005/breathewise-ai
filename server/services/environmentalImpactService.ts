@@ -5,19 +5,12 @@ import type {
   CommuteModeComparison,
   EmissionFactors,
 } from '../../src/types/breathewise.js';
+import {
+  DEFAULT_EMISSION_FACTORS,
+  isOutdoorPollutionElevated,
+} from '../../src/utils/aqiThresholds.js';
 
-/**
- * Default tailpipe/lifecycle per-passenger-km CO2e factors (g CO2e / km).
- * Based on DEFRA / UK DESNZ & IEA global passenger transport averages.
- * Users can override these factors transparently in the UI.
- */
-export const DEFAULT_EMISSION_FACTORS: EmissionFactors = {
-  private_vehicle: 171, // Average petrol/mixed passenger car (single occupancy)
-  carpool: 68, // Shared passenger car (~2.5 occupants average)
-  public_transit: 41, // Blended urban bus & electric metro/rail
-  cycling: 0, // Zero tailpipe operational emissions
-  walking: 0, // Zero tailpipe operational emissions
-};
+export { DEFAULT_EMISSION_FACTORS };
 
 const MODE_LABELS: Record<Exclude<CommuteMethod, 'remote'>, string> = {
   private_vehicle: 'Private Vehicle (Solo)',
@@ -68,12 +61,12 @@ export function calculateSustainableCommute(
     ((effectiveDistanceKm * factors[baselineMode]) / 1000).toFixed(3)
   );
 
-  // Determine whether outdoor active travel (walking/cycling) is inappropriate due to live AQI/PM2.5
-  const usAqi = input.airQualityContext?.usAqi ?? null;
-  const pm25 = input.airQualityContext?.pm25 ?? null;
+  const rawUsAqi = input.airQualityContext?.usAqi;
+  const rawPm25 = input.airQualityContext?.pm25;
+  const usAqi = typeof rawUsAqi === 'number' && Number.isFinite(rawUsAqi) ? rawUsAqi : null;
+  const pm25 = typeof rawPm25 === 'number' && Number.isFinite(rawPm25) ? rawPm25 : null;
   const hasLiveAq = usAqi !== null || pm25 !== null;
-  const aqiGuardrailActive =
-    (usAqi !== null && usAqi >= 101) || (pm25 !== null && pm25 >= 35.5);
+  const aqiGuardrailActive = isOutdoorPollutionElevated(usAqi, pm25);
   const aqiGuardrailReason = aqiGuardrailActive
     ? `Outdoor walking and cycling are not recommended right now because live air quality is elevated (${
         usAqi !== null ? `US AQI ${Math.round(usAqi)}` : ''
@@ -135,7 +128,6 @@ export function calculateSustainableCommute(
     };
   });
 
-  // Select best suitable low-emission recommendation
   const eligible = comparisons.filter((c) => {
     if (!c.outdoorSuitable) return false;
     if (c.mode === 'walking' && distanceKm > 4) return false;

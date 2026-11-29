@@ -11,10 +11,16 @@ import {
 import type {
   AirQualityResponse,
   FilterMaintenanceState,
+  SelectedLocation,
   UserProfile,
 } from '../../types/breathewise';
+import {
+  calculateFilterLifecycle,
+  evaluateVentilationStatus,
+} from '../../utils/indoorAirLogic';
 
 interface IndoorAirModuleProps {
+  location?: SelectedLocation;
   airQuality: AirQualityResponse | null;
   profile: UserProfile | null;
   filterState: FilterMaintenanceState;
@@ -22,6 +28,7 @@ interface IndoorAirModuleProps {
 }
 
 export function IndoorAirModule({
+  location,
   airQuality,
   profile,
   filterState,
@@ -37,38 +44,17 @@ export function IndoorAirModule({
   const hasPurifier = facilities.includes('hepa_purifier');
   const hasKitchenExhaust = facilities.includes('kitchen_exhaust');
   const hasAcRecirc = facilities.includes('ac_recirculation');
-  const hasCrossVent = facilities.includes('cross_ventilation');
+  const hasSealedWindows = facilities.includes('sealed_windows');
 
   const usAqi = airQuality?.usAqi.value ?? null;
   const pm25 = airQuality?.pollutants.pm25.value ?? null;
-  const outdoorHigh =
-    (usAqi !== null && usAqi >= 101) || (pm25 !== null && pm25 >= 35.5);
-  const outdoorSevere =
-    (usAqi !== null && usAqi >= 151) || (pm25 !== null && pm25 >= 55.5);
 
-  // Find cleanest forecast hour for ventilation suggestion
-  const bestForecastHour = (() => {
-    if (!airQuality || airQuality.hourly.length === 0) return null;
-    const valid = airQuality.hourly.filter((h) => h.pm25 !== null);
-    if (valid.length === 0) return null;
-    const best = [...valid].sort((a, b) => (a.pm25 ?? 9999) - (b.pm25 ?? 9999))[0];
-    return `${best.hourLabel} (est. PM2.5 ${best.pm25} µg/m³)`;
-  })();
-
-  // Calculate filter lifespan progress
-  const installedMs = Date.parse(filterState.installedDate);
-  const daysElapsed = Number.isFinite(installedMs)
-    ? Math.max(0, Math.floor((Date.now() - installedMs) / (24 * 60 * 60 * 1000)))
-    : 0;
-  // Adjust effective lifespan if running high daily hours during elevated pollution
-  const usageFactor = Math.max(0.5, filterState.dailyHours / 12);
-  const effectiveElapsedDays = Math.round(daysElapsed * usageFactor);
-  const remainingDays = Math.max(0, filterState.lifespanDays - effectiveElapsedDays);
-  const percentUsed = Math.min(
-    100,
-    Math.round((effectiveElapsedDays / Math.max(1, filterState.lifespanDays)) * 100)
+  const ventilation = evaluateVentilationStatus(
+    airQuality,
+    profile,
+    location?.timezone ?? profile?.location.timezone
   );
-  const needsReplacementSoon = remainingDays <= 30;
+  const filterLifecycle = calculateFilterLifecycle(filterState);
 
   const handleSaveFilter = (e: FormEvent) => {
     e.preventDefault();
@@ -97,9 +83,17 @@ export function IndoorAirModule({
     window.setTimeout(() => setSavedMsg(''), 3000);
   };
 
+  const verdictStyle =
+    ventilation.severity === 'unknown'
+      ? 'bg-surface-container-low text-on-surface'
+      : ventilation.severity === 'severe'
+      ? 'bg-error-container text-on-error-container'
+      : ventilation.severity === 'caution'
+      ? 'bg-surface-container-high text-on-surface'
+      : 'bg-secondary-container/70 text-on-secondary-fixed';
+
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-6">
         <p className="text-xs font-bold uppercase tracking-wider text-secondary">
           Facility-Aware Indoor Protocol
@@ -115,47 +109,15 @@ export function IndoorAirModule({
           ) and your household facilities.
         </p>
 
-        {/* Outdoor-to-Indoor Ventilation Verdict */}
-        <div
-          className={`mt-4 rounded-lg p-4 flex items-start gap-3 ${
-            !airQuality
-              ? 'bg-surface-container-low text-on-surface'
-              : outdoorSevere
-              ? 'bg-error-container text-on-error-container'
-              : outdoorHigh
-              ? 'bg-surface-container-high text-on-surface'
-              : 'bg-secondary-container/70 text-on-secondary-fixed'
-          }`}
-        >
+        <div className={`mt-4 rounded-lg p-4 flex items-start gap-3 ${verdictStyle}`}>
           <Wind className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div className="text-xs leading-relaxed">
-            <p className="font-bold">
-              {!airQuality
-                ? 'Ventilation Status: Waiting for live outdoor readings'
-                : outdoorSevere
-                ? 'Keep Windows Closed — High Outdoor Pollution'
-                : outdoorHigh
-                ? 'Limit Window Opening — Elevated Outdoor Particulates'
-                : 'Natural Ventilation Window Suitable'}
-            </p>
-            <p className="mt-1">
-              {!airQuality
-                ? 'Refresh live outdoor air quality before opening windows for extended ventilation.'
-                : outdoorHigh
-                ? `Avoid cross-ventilation while outdoor PM2.5 is elevated.${
-                    bestForecastHour
-                      ? ` Lowest forecast window in next 24h: ${bestForecastHour}.`
-                      : ''
-                  }`
-                : hasCrossVent
-                ? 'Open opposite-facing windows for 15–20 minutes to dilute indoor CO₂ and cooking byproducts.'
-                : 'Briefly open windows away from street traffic to refresh stale indoor air.'}
-            </p>
+            <p className="font-bold">{ventilation.title}</p>
+            <p className="mt-1">{ventilation.detail}</p>
           </div>
         </div>
       </div>
 
-      {/* Actionable Indoor Guidance Grid */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <article className="rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-5">
           <div className="flex items-center gap-2 text-secondary">
@@ -200,6 +162,8 @@ export function IndoorAirModule({
             <li>
               {hasAcRecirc
                 ? 'Set AC/HVAC systems to recirculation mode during smog episodes and clean pre-filters every 30 days.'
+                : hasSealedWindows
+                ? 'Keep your weather-sealed windows latched during smog spikes and add door sweeps on exterior doors.'
                 : 'Seal visible window or door gaps with weatherstripping to reduce outdoor smog infiltration.'}
             </li>
           </ul>
@@ -239,7 +203,6 @@ export function IndoorAirModule({
         </article>
       </div>
 
-      {/* Interactive Persisted Filter Replacement Tracker */}
       <div className="rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-6">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-outline-variant/40 pb-4">
           <div>
@@ -252,36 +215,42 @@ export function IndoorAirModule({
           </div>
           <div
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
-              needsReplacementSoon
+              filterLifecycle.needsReplacementSoon
                 ? 'bg-error-container text-on-error-container'
                 : 'bg-secondary-container text-on-secondary-fixed'
             }`}
           >
-            {needsReplacementSoon ? (
+            {filterLifecycle.needsReplacementSoon ? (
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             ) : (
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
             <span className="tabular-nums">
-              {remainingDays === 0
+              {filterLifecycle.remainingDays === 0
                 ? 'Filter Replacement Due Now'
-                : `${remainingDays} est. days remaining`}
+                : `${filterLifecycle.remainingDays} est. days remaining`}
             </span>
           </div>
         </div>
 
-        {/* Progress Bar */}
         <div className="mt-4">
           <div className="flex items-center justify-between text-xs text-on-surface-variant mb-1.5 tabular-nums">
             <span>{filterState.modelLabel}</span>
-            <span>{percentUsed}% of rated lifespan used</span>
+            <span>{filterLifecycle.percentUsed}% of rated lifespan used</span>
           </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-container-highest">
+          <div
+            role="progressbar"
+            aria-label="HEPA filter lifespan used"
+            aria-valuenow={filterLifecycle.percentUsed}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="h-2.5 w-full overflow-hidden rounded-full bg-surface-container-highest"
+          >
             <div
               className={`h-full transition-all ${
-                needsReplacementSoon ? 'bg-error' : 'bg-secondary'
+                filterLifecycle.needsReplacementSoon ? 'bg-error' : 'bg-secondary'
               }`}
-              style={{ width: `${percentUsed}%` }}
+              style={{ width: `${filterLifecycle.percentUsed}%` }}
             />
           </div>
         </div>
@@ -342,7 +311,9 @@ export function IndoorAirModule({
           </div>
 
           <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-1">
-            <span className="text-xs font-semibold text-secondary">{savedMsg}</span>
+            <span role="status" className="text-xs font-semibold text-secondary">
+              {savedMsg}
+            </span>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"

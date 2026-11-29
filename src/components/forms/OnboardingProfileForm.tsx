@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 import { CitySearchInput } from '../CitySearchInput';
 import type {
@@ -73,6 +73,7 @@ export function OnboardingProfileForm({
   const [pendingCityQuery, setPendingCityQuery] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
   const [savedNotice, setSavedNotice] = useState(false);
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
 
   const toggleOutdoor = (id: OutdoorActivity) => {
     setOutdoorPreferences((prev) =>
@@ -120,6 +121,7 @@ export function OnboardingProfileForm({
     if (validationErrors.length > 0) {
       setErrors(validationErrors);
       setSavedNotice(false);
+      window.requestAnimationFrame(() => errorSummaryRef.current?.focus());
       return;
     }
 
@@ -208,6 +210,7 @@ export function OnboardingProfileForm({
               max={20}
               step={1}
               value={householdSize}
+              aria-invalid={errors.some((err) => /household size/i.test(err))}
               onChange={(e) => setHouseholdSize(e.target.value)}
               className="w-full rounded-lg border border-outline-variant/80 bg-surface px-3 py-2.5 text-sm text-on-surface tabular-nums"
             />
@@ -215,6 +218,7 @@ export function OnboardingProfileForm({
 
           <button
             type="button"
+            aria-pressed={hasChildren}
             onClick={() => setHasChildren((v) => !v)}
             className={`flex flex-col justify-between rounded-lg border p-3.5 text-left transition-colors cursor-pointer ${
               hasChildren
@@ -230,6 +234,7 @@ export function OnboardingProfileForm({
 
           <button
             type="button"
+            aria-pressed={hasOlderAdults}
             onClick={() => setHasOlderAdults((v) => !v)}
             className={`flex flex-col justify-between rounded-lg border p-3.5 text-left transition-colors cursor-pointer ${
               hasOlderAdults
@@ -279,6 +284,7 @@ export function OnboardingProfileForm({
               max={250}
               step={0.5}
               disabled={commuteMethod === 'remote'}
+              aria-invalid={errors.some((err) => /commute distance/i.test(err))}
               value={commuteMethod === 'remote' ? '0' : commuteDistanceKm}
               onChange={(e) => setCommuteDistanceKm(e.target.value)}
               className="w-full rounded-lg border border-outline-variant/80 bg-surface px-3 py-2.5 text-sm text-on-surface tabular-nums disabled:opacity-50"
@@ -310,13 +316,14 @@ export function OnboardingProfileForm({
           <p className="mt-0.5 text-xs text-on-surface-variant">
             Used to tailor exertion and safe-window alerts.
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Outdoor activity preferences">
             {OUTDOOR_OPTIONS.map((opt) => {
               const active = outdoorPreferences.includes(opt.id);
               return (
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => toggleOutdoor(opt.id)}
                   className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                     active
@@ -336,13 +343,14 @@ export function OnboardingProfileForm({
           <p className="mt-0.5 text-xs text-on-surface-variant">
             Customizes indoor ventilation, exhaust, and HEPA guidance.
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Indoor air facilities">
             {INDOOR_OPTIONS.map((opt) => {
               const active = indoorFacilities.includes(opt.id);
               return (
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => toggleIndoor(opt.id)}
                   className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                     active
@@ -361,6 +369,8 @@ export function OnboardingProfileForm({
       {/* Validation Errors */}
       {errors.length > 0 && (
         <div
+          ref={errorSummaryRef}
+          tabIndex={-1}
           role="alert"
           className="rounded-xl border border-error/40 bg-error-container/70 p-4 text-xs text-on-error-container space-y-1"
         >

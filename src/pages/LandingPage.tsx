@@ -15,7 +15,6 @@ import {
   Leaf,
   Route,
   Shield,
-  Star,
   TrafficCone,
   TrendingUp,
   Wind,
@@ -96,12 +95,12 @@ const LANDING_FEATURES = [
   {
     id: 'assistant',
     kicker: 'Grounded AI',
-    title: 'Gemini Environmental AI Copilot',
+    title: 'Gemini Daily Plan Explainer',
     description:
-      'Ask natural questions like "Is it safe to go jogging today?" grounded in your live Open-Meteo telemetry, weather, and household profile.',
-    metricPreview: 'Server-side Gemini API',
+      'Generate plain-language household briefings grounded in your live Open-Meteo telemetry, locked safety rules, and household profile.',
+    metricPreview: 'Server-side Gemini explainer',
     spanWide: false,
-    targetTab: 'assistant',
+    targetTab: 'recommendations',
   },
   {
     id: 'civic-impact',
@@ -148,7 +147,7 @@ export function LandingPage({
 
   return (
     <>
-      <main className="mx-auto max-w-6xl px-6 lg:px-8">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-6 lg:px-8 focus:outline-none">
         {/* SECTION 1: HERO */}
         <section className="relative pt-10 pb-16 lg:pt-14 lg:pb-24">
           <div
@@ -166,7 +165,7 @@ export function LandingPage({
 
               <h1
                 className="mt-4 font-extrabold tracking-tight text-on-surface text-balance"
-                style={{ fontSize: 'clamp(2.35rem, 4.2vw, 3.75rem)', lineHeight: 1.08 }}
+                style={{ fontSize: 'clamp(2.25rem, 2.5vw + 1.25rem, 3.75rem)', lineHeight: 1.08 }}
               >
                 Breathe Better. Live Smarter.
               </h1>
@@ -203,7 +202,7 @@ export function LandingPage({
                 <span aria-hidden="true" className="mx-2 text-outline-variant">·</span>
                 Deterministic EPA/WHO Rules
                 <span aria-hidden="true" className="mx-2 text-outline-variant">·</span>
-                Grounded Gemini Assistant
+                Gemini Plan Explainer
               </p>
             </div>
 
@@ -366,7 +365,8 @@ export function LandingPage({
                   <button
                     type="button"
                     onClick={() => onOpenWorkspace(feature.targetTab)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-secondary hover:text-on-secondary-fixed-variant hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
+                    aria-label={`Open ${feature.title} module`}
+                    className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-secondary hover:text-on-secondary-fixed-variant hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <span>Open Module</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -381,10 +381,10 @@ export function LandingPage({
         <section id="impact" className="rounded-2xl bg-surface-container p-8 lg:p-12">
           <div className="mx-auto max-w-2xl text-center">
             <p className="text-xs font-bold uppercase tracking-wider text-secondary">
-              Collective Measurement
+              Engine Architecture
             </p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-on-surface sm:text-3xl text-balance">
-              Proven Clinical & Environmental Impact
+              Transparent, Safety-First Design
             </h2>
           </div>
 
@@ -404,31 +404,27 @@ export function LandingPage({
           </div>
         </section>
 
-        {/* SECTION 6: TESTIMONIALS & MEDICAL ENDORSEMENTS */}
+        {/* SECTION 6: ARCHITECTURE & METHODOLOGY GUARANTEES */}
         <section id="validation" className="py-14 lg:py-20">
           <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-wider text-secondary">Validation</p>
+            <p className="text-xs font-bold uppercase tracking-wider text-secondary">Methodology</p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-on-surface sm:text-3xl text-balance">
-              Trusted by Clinicians & Families
+              Built for Scientific & Safety Reliability
             </h2>
           </div>
 
           <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
             {TESTIMONIALS.map((item) => (
-              <blockquote
+              <article
                 key={item.name}
                 className="flex flex-col justify-between rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-6"
               >
                 <div>
-                  <div
-                    className="flex items-center gap-1 text-secondary"
-                    aria-label="5 out of 5 stars"
-                  >
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star key={i} className="h-4 w-4 fill-current" aria-hidden="true" />
-                    ))}
+                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-secondary">
+                    <BadgeCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Verified System Principle</span>
                   </div>
-                  <p className="mt-4 text-sm leading-relaxed text-on-surface">“{item.quote}”</p>
+                  <p className="mt-4 text-sm leading-relaxed text-on-surface">{item.quote}</p>
                 </div>
 
                 <footer className="mt-6 flex items-center gap-3 border-t border-outline-variant/40 pt-4">
@@ -440,7 +436,7 @@ export function LandingPage({
                     <p className="text-xs text-on-surface-variant">{item.role}</p>
                   </div>
                 </footer>
-              </blockquote>
+              </article>
             ))}
           </div>
         </section>
@@ -487,13 +483,13 @@ export function LandingPage({
             </div>
 
             <div className="md:col-span-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-on-surface">Platform</p>
-              <ul className="mt-3 space-y-2 text-xs text-on-surface-variant">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-on-surface">Platform</h2>
+              <ul className="mt-3 space-y-1 text-xs text-on-surface-variant">
                 <li>
                   <button
                     type="button"
                     onClick={() => onOpenWorkspace('overview')}
-                    className="hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
+                    className="inline-flex min-h-7 items-center py-0.5 hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
                   >
                     Live Air Dashboard
                   </button>
@@ -502,7 +498,7 @@ export function LandingPage({
                   <button
                     type="button"
                     onClick={() => onOpenWorkspace('recommendations')}
-                    className="hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
+                    className="inline-flex min-h-7 items-center py-0.5 hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
                   >
                     Daily Action Plan
                   </button>
@@ -511,7 +507,7 @@ export function LandingPage({
                   <button
                     type="button"
                     onClick={() => onOpenWorkspace('indoor')}
-                    className="hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
+                    className="inline-flex min-h-7 items-center py-0.5 hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
                   >
                     Indoor HEPA Protocol
                   </button>
@@ -520,7 +516,7 @@ export function LandingPage({
                   <button
                     type="button"
                     onClick={() => onOpenDoc(DOC_ARTICLES.api)}
-                    className="font-medium hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
+                    className="inline-flex min-h-7 items-center py-0.5 font-medium hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
                   >
                     Developer API Docs
                   </button>
@@ -529,24 +525,24 @@ export function LandingPage({
             </div>
 
             <div className="md:col-span-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-on-surface">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-on-surface">
                 Governance
-              </p>
-              <ul className="mt-3 space-y-2 text-xs text-on-surface-variant">
+              </h2>
+              <ul className="mt-3 space-y-1 text-xs text-on-surface-variant">
                 <li>
                   <button
                     type="button"
                     onClick={() => onOpenDoc(DOC_ARTICLES.accessibility)}
-                    className="hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
+                    className="inline-flex min-h-7 items-center py-0.5 hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
                   >
-                    WCAG 2.1 AAA Policy
+                    WCAG 2.1 AA Policy
                   </button>
                 </li>
                 <li>
                   <button
                     type="button"
                     onClick={() => onOpenDoc(DOC_ARTICLES.privacy)}
-                    className="hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
+                    className="inline-flex min-h-7 items-center py-0.5 hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
                   >
                     Sensor Data Privacy
                   </button>
@@ -555,7 +551,7 @@ export function LandingPage({
                   <button
                     type="button"
                     onClick={() => onOpenDoc(DOC_ARTICLES.standards)}
-                    className="hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
+                    className="inline-flex min-h-7 items-center py-0.5 hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
                   >
                     Health Advisory Logic
                   </button>
@@ -564,7 +560,7 @@ export function LandingPage({
                   <button
                     type="button"
                     onClick={() => onOpenDoc(DOC_ARTICLES.contact)}
-                    className="hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
+                    className="inline-flex min-h-7 items-center py-0.5 hover:text-secondary hover:underline underline-offset-4 cursor-pointer"
                   >
                     Civic Partnerships
                   </button>
@@ -590,9 +586,9 @@ export function LandingPage({
           <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-outline-variant/40 pt-6 text-xs text-on-surface-variant">
             <div className="flex items-center gap-2">
               <Accessibility className="h-4 w-4 text-secondary shrink-0" aria-hidden="true" />
-              <span>Conforms to WCAG 2.1 Visual & Contrast Accessibility Standards</span>
+              <span>Conforms to WCAG 2.1 AA Visual & Keyboard Accessibility Standards</span>
             </div>
-            <p>© 2025 BreatheWise Environmental Systems Inc. All rights reserved.</p>
+            <p>© 2026 BreatheWise · Open-Meteo Telemetry & Deterministic Guidance</p>
           </div>
         </div>
       </footer>

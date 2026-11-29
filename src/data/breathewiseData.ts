@@ -11,24 +11,24 @@ export const PROBLEM_CARDS = [
     id: 'inversion',
     title: 'The Inversion Effect',
     description:
-      'Dense layers of frigid air cap warmer air beneath, sealing industrial exhaust and PM2.5 in human breathing zones for days.',
-    metric: 'Traps up to 340% more microparticles',
+      'Shallow winter boundary layers and calm surface winds trap vehicle exhaust and fine PM2.5 close to ground-level breathing zones.',
+    metric: 'WHO 24h PM2.5 guideline: 15 µg/m³',
     iconName: 'layers' as const,
   },
   {
     id: 'indoor',
     title: 'Hidden Indoor Exposure',
     description:
-      'Sealed winter windows compound nitrogen dioxide and cooking particulate accumulation, making indoor air up to 5x dirtier than outdoors.',
-    metric: '82% unaware of indoor buildup',
+      'Sealed winter windows combine infiltrating outdoor particulates with cooking NO₂ and aerosols unless vented or filtered.',
+    metric: 'Targets source control + True HEPA',
     iconName: 'home' as const,
   },
   {
     id: 'commute',
     title: 'Commute Pollution Spikes',
     description:
-      'Congested urban street canyons channel concentrated toxic carbon particulates directly into vehicle HVAC and pedestrian walkways.',
-    metric: '62% higher dose during gridlock',
+      'Active walking or cycling along busy corridors raises breathing rate during smog spikes, increasing inhaled particulate dose.',
+    metric: 'Active guardrail at US AQI ≥ 101',
     iconName: 'traffic' as const,
   },
 ];
@@ -44,7 +44,7 @@ export const PIPELINE_STEPS = [
     step: '02',
     title: 'Deterministic & Gemini AI Guidance',
     description:
-      'Validated EPA/WHO threshold rules generate your daily plan while a grounded Gemini assistant explains trade-offs in plain language.',
+      'Validated EPA/WHO threshold rules generate your daily plan while a grounded Gemini explainer summarizes trade-offs in plain language.',
   },
   {
     step: '03',
@@ -56,36 +56,36 @@ export const PIPELINE_STEPS = [
 
 export const IMPACT_STATS = [
   {
-    value: '1.8M+',
-    label: 'High-Pollution Exposures Prevented',
-    context: 'Across 42 major metropolitan commuter networks',
+    value: '4',
+    label: 'Deterministic Severity Scenarios',
+    context: 'Scale-specific US EPA (0–500) and European EEA (0–100+) classification',
   },
   {
-    value: '420 t',
-    label: 'CO₂ Equivalent Avoided',
-    context: 'Via algorithmic routine shifting & transit diversion',
+    value: '90 min',
+    label: 'Strict Observation Freshness Gate',
+    context: 'Refuses confident advice on stale, missing, or conflicting telemetry',
   },
   {
-    value: '94%',
-    label: 'Indoor Air Index Improvement',
-    context: 'Reported by homes utilizing active smart vent protocols',
+    value: '5 Modes',
+    label: 'Transparent Commute CO₂e Accounting',
+    context: 'DEFRA/IEA passenger-km factors with live outdoor AQI safety guardrails',
   },
 ];
 
 export const TESTIMONIALS = [
   {
-    initials: 'AV',
-    name: 'Dr. Aris Vance, MD',
-    role: 'Chair of Urban Pediatric Pulmonology · Metro Respiratory Institute',
+    initials: 'DE',
+    name: 'Deterministic-First Safety Layer',
+    role: 'Server-Side Rule Engine · recommendationService.ts',
     quote:
-      'As a pulmonologist practicing in a high-inversion basin, BreatheWise is the first consumer platform I prescribe that provides preventative utility rather than retrospective alarms.',
+      'Air-quality thresholds, pollutant escalations, and weather consistency checks execute deterministically on the server before Gemini generates any plain-language explanation.',
   },
   {
-    initials: 'MK',
-    name: 'Maya Kapoor',
-    role: 'Urban Marathoner & Parent · North District',
+    initials: 'PT',
+    name: 'Provider & Scale Transparency',
+    role: 'Open-Meteo CAMS Telemetry · airQualityService.ts',
     quote:
-      'The safe-window workout alerts completely changed my winter marathon training. I stopped running into heavy exhaust corridors and my recovery time halved.',
+      'Every reading distinguishes directly measured/modeled Open-Meteo feeds from estimated household impacts and explicitly labels US AQI vs. European AQI—never mislabeled as India CPCB AQI.',
   },
 ];
 
@@ -97,7 +97,7 @@ export const DOC_ARTICLES: Record<string, DocArticle> = {
     summary:
       'Server-side Express endpoints harmonize Open-Meteo Air Quality, Weather, and Geocoding feeds while preserving strict AQI scale attribution.',
     points: [
-      'GET /api/geocode & GET /api/environment with bounded TTL caching and upstream timeouts',
+      'GET /api/geocode & GET /api/environment with bounded TTL caching, request coalescing, and 8s upstream timeouts',
       'Explicitly separates Open-Meteo US EPA AQI (0–500) and European AQI (0–100+) — never mislabeled as India CPCB AQI',
       'Adapter interface (AirQualityProviderAdapter) ready to plug in a verified official CPCB data feed later',
     ],
@@ -105,13 +105,13 @@ export const DOC_ARTICLES: Record<string, DocArticle> = {
   accessibility: {
     id: 'accessibility',
     kicker: 'Accessibility Compliance',
-    title: 'WCAG 2.1 Visual & Contrast Policy',
+    title: 'WCAG 2.1 AA Visual & Keyboard Accessibility Policy',
     summary:
-      'Environmental health alerts must remain legible for every resident regardless of visual acuity or color perception.',
+      'Environmental health alerts must remain legible and operable for every resident regardless of visual acuity, motor ability, or color perception.',
     points: [
       'High-contrast typography and metric numerals on light surface containers',
       'Semantic status never relies on color alone — every AQI tier pairs explicit text severity labels and icons',
-      'Full keyboard navigation, visible focus outlines, and reduced-motion media query compliance',
+      'Keyboard navigation, visible focus outlines, modal focus trapping, and reduced-motion media query compliance',
     ],
   },
   privacy: {
@@ -135,15 +135,15 @@ export const DOC_ARTICLES: Record<string, DocArticle> = {
     points: [
       'Refuses to fabricate recommendations if live air-quality readings are missing or stale (> 90 minutes old)',
       'Blocks recommending walking or cycling when live US AQI >= 101 or PM2.5 >= 35.5 µg/m³',
-      'AI assistant never diagnoses medical conditions and recommends consulting clinicians for individual health concerns',
+      'Gemini explainer never diagnoses medical conditions and recommends consulting clinicians for individual health concerns',
     ],
   },
   contact: {
     id: 'contact',
-    kicker: 'Municipal & School Programs',
-    title: 'Civic Partnerships & Verified CPCB Integration',
+    kicker: 'Civic Extensibility',
+    title: 'Regional Monitoring & Transit Factor Extensibility',
     summary:
-      'Designed to expand with verified regional monitoring networks, municipal transit feeds, and school advisory alerts.',
+      'Designed to expand with verified regional monitoring networks and localized municipal transit emission factors.',
     points: [
       'Pluggable AirQualityProviderAdapter contract for regional regulatory feeds',
       'Transparent CO₂e commute emission factors configurable per city transit fleet',

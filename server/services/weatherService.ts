@@ -1,6 +1,7 @@
 import type { WeatherResponse } from '../../src/types/breathewise.js';
 import { TtlCache } from '../utils/cache.js';
-import { fetchWithTimeout } from '../utils/validation.js';
+import { HttpError } from '../utils/errors.js';
+import { fetchWithTimeout, sanitizeText, toFiniteOrNull } from '../utils/validation.js';
 
 const weatherCache = new TtlCache<WeatherResponse>(200);
 const WEATHER_TTL_MS = 10 * 60 * 1000; // 10 minutes
@@ -52,8 +53,8 @@ function describeWeatherCode(code: number | null): string {
   return WMO_WEATHER_LABELS[code] ?? `Weather code ${code}`;
 }
 
-function toNumberOrNull(val: unknown): number | null {
-  return typeof val === 'number' && Number.isFinite(val) ? Number(val.toFixed(1)) : null;
+export function clearWeatherCache(): void {
+  weatherCache.clear();
 }
 
 export async function fetchWeather(
@@ -70,64 +71,78 @@ export async function fetchWeather(
     }
   }
 
-  const params = new URLSearchParams({
-    latitude: String(latitude),
-    longitude: String(longitude),
-    current: 'temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code',
-    timezone: 'GMT',
-  });
+  return weatherCache.coalesce(cacheKey, async () => {
+    const params = new URLSearchParams({
+      latitude: String(latitude),
+      longitude: String(longitude),
+      current: 'temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code',
+      timezone: 'GMT',
+    });
 
-  const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
+    const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
 
-  let response: globalThis.Response;
-  try {
-    response = await fetchWithTimeout(url, 8000);
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      throw new Error('Open-Meteo Weather API request timed out.');
+    let response: globalThis.Response;
+    try {
+      response = await fetchWithTimeout(url, 8000);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new HttpError(504, 'Open-Meteo Weather API request timed out.');
+      }
+      throw new HttpError(502, 'Could not connect to Open-Meteo Weather API.');
     }
-    throw new Error('Could not connect to Open-Meteo Weather API.');
-  }
 
-  if (response.status === 429) {
-    throw new Error('Open-Meteo Weather rate limit exceeded. Please try again shortly.');
-  }
+    if (response.status === 429) {
+      throw new HttpError(
+        429,
+        'Open-Meteo Weather rate limit exceeded. Please try again shortly.'
+      );
+    }
 
-  if (!response.ok) {
-    throw new Error(`Open-Meteo Weather API returned HTTP ${response.status}.`);
-  }
+    if (!response.ok) {
+      throw new HttpError(502, `Open-Meteo Weather API returned HTTP ${response.status}.`);
+    }
 
-  const data = (await response.json()) as OpenMeteoWeatherPayload;
-  const current = data.current;
+    let data: OpenMeteoWeatherPayload;
+    try {
+      data = (await response.json()) as OpenMeteoWeatherPayload;
+    } catch {
+      throw new HttpError(502, 'Open-Meteo Weather API returned malformed JSON.');
+    }
 
-  if (!current) {
-    throw new Error('Open-Meteo Weather API returned no current weather measurements.');
-  }
+    const current = data?.current;
+    if (!current || typeof current !== 'object') {
+      throw new HttpError(
+        502,
+        'Open-Meteo Weather API returned no current weather measurements.'
+      );
+    }
 
-  const weatherCode =
-    typeof current.weather_code === 'number' && Number.isFinite(current.weather_code)
-      ? current.weather_code
+    const weatherCode =
+      typeof current.weather_code === 'number' && Number.isFinite(current.weather_code)
+        ? current.weather_code
+        : null;
+
+    const rawTime = typeof current.time === 'string' ? sanitizeText(current.time, 40) : '';
+    const observedAt = rawTime
+      ? rawTime.endsWith('Z')
+        ? rawTime
+        : `${rawTime}Z`
       : null;
 
-  const observedAt = current.time
-    ? current.time.endsWith('Z')
-      ? current.time
-      : `${current.time}Z`
-    : null;
+    const result: WeatherResponse = {
+      provider: 'Open-Meteo Weather API',
+      fetchedAt: new Date().toISOString(),
+      observedAt,
+      timezone: sanitizeText(data.timezone, 32) || 'GMT',
+      cached: false,
+      temperatureC: toFiniteOrNull(current.temperature_2m),
+      relativeHumidityPct: toFiniteOrNull(current.relative_humidity_2m),
+      windSpeedKmh: toFiniteOrNull(current.wind_speed_10m),
+      weatherCode,
+      weatherCondition: describeWeatherCode(weatherCode),
+    };
 
-  const result: WeatherResponse = {
-    provider: 'Open-Meteo Weather API',
-    fetchedAt: new Date().toISOString(),
-    observedAt,
-    timezone: data.timezone || 'GMT',
-    cached: false,
-    temperatureC: toNumberOrNull(current.temperature_2m),
-    relativeHumidityPct: toNumberOrNull(current.relative_humidity_2m),
-    windSpeedKmh: toNumberOrNull(current.wind_speed_10m),
-    weatherCode,
-    weatherCondition: describeWeatherCode(weatherCode),
-  };
-
-  weatherCache.set(cacheKey, result, WEATHER_TTL_MS);
-  return result;
+    weatherCache.set(cacheKey, result, WEATHER_TTL_MS);
+    return result;
+  });
 }

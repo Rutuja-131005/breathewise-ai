@@ -2,31 +2,17 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type {
   AirQualityResponse,
   AqiScale,
-  ChatRequest,
-  ChatResponse,
   RecommendationBundle,
   RecommendationExplanationResponse,
   SelectedLocation,
   UserProfile,
   WeatherResponse,
 } from '../../src/types/breathewise.js';
+import { HttpError } from '../utils/errors.js';
 import { generateDeterministicRecommendations } from './recommendationService.js';
 
-const MODEL_NAME = 'gemini-4-hydrogen';
-
-const CHAT_SYSTEM_INSTRUCTION = `You are the BreatheWise Urban Air Quality Assistant.
-You explain outputs from the BreatheWise deterministic rule-based decision engine in clear, everyday language.
-
-STRICT NON-NEGOTIABLE SAFETY & ACCURACY RULES:
-1. NEVER override, soften, or contradict the LOCKED RULE-BASED DECISION SCENARIO or SAFETY RULES provided in context.
-2. NEVER diagnose medical conditions, prescribe medication, or provide clinical medical advice. Always recommend consulting a qualified healthcare professional for individual medical concerns or symptoms.
-3. NEVER guarantee that any outdoor activity is 100% safe.
-4. NEVER fabricate or guess live AQI readings, pollutant levels, or weather values. Only cite verified numbers present in the context block. If live data is unavailable, stale, or invalid, explicitly state that confident guidance cannot be generated from current data.
-5. NEVER present AI-generated text as verified sensor data. Always cite the exact AQI scale used (US EPA AQI 0–500 or European EEA AQI 0–100+ — never call Open-Meteo AQI "India CPCB AQI").
-6. When explaining any recommendation, clarify what action to take, why it matters, how it benefits the household, how it may support environmental sustainability, and whether the benefit is estimated rather than directly measured.
-7. Do NOT make unsupported claims about indoor plants removing harmful pollutants, and do NOT claim an individual trip directly reduces city-wide measured AQI by a specific number.
-8. Keep responses concise (under ~230 words unless the user asks for deeper detail), structured, and practical.
-9. SCOPE BOUNDARY: If the user asks a question unrelated to air quality, weather, indoor air protection, respiratory precautions, or sustainable commuting, politely explain that you are focused on BreatheWise urban air-quality and sustainability guidance, and offer a relevant air-quality question you can help with instead.`;
+const PRIMARY_MODEL = 'gemini-4-hydrogen';
+const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.1-flash-lite'] as const;
 
 const EXPLAINER_SYSTEM_INSTRUCTION = `You are the BreatheWise Decision Explainer.
 Your sole role is to translate the provided deterministic rule-based recommendation output into a clear, human-friendly brief for the household.
@@ -42,36 +28,51 @@ HARD CONSTRAINTS:
    - How these steps protect the household and contribute to sustainability (noting estimated vs directly measured benefits)
    - Any data warnings (missing pollutants, weather conflicts, or clinical precaution reminder) if present.`;
 
+export function isGeminiConfigured(): boolean {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  return Boolean(
+    apiKey &&
+      apiKey !== 'MY_GEMINI_API_KEY' &&
+      apiKey !== 'YOUR_GEMINI_API_KEY'
+  );
+}
+
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    const err = new Error(
-      'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets.'
+  if (!isGeminiConfigured() || !apiKey) {
+    throw new HttpError(
+      503,
+      'Gemini API key is not configured on the server. Set GEMINI_API_KEY in your server .env configuration.'
     );
-    (err as Error & { statusCode?: number }).statusCode = 503;
-    throw err;
   }
 
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  return new GoogleGenAI({ apiKey });
+}
+
+function isRetryableModelAvailabilityError(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  const rawMessage = err instanceof Error ? err.message : '';
+  return (
+    status === 404 ||
+    status === 503 ||
+    rawMessage.includes('UNAVAILABLE') ||
+    rawMessage.includes('NOT_FOUND')
+  );
 }
 
 function handleGeminiError(err: unknown): never {
-  const rawMessage = err instanceof Error ? err.message : 'Unknown Gemini API error';
+  if (err instanceof HttpError) {
+    throw err;
+  }
+
+  const rawMessage = err instanceof Error ? err.message : '';
   const status = (err as { status?: number })?.status;
 
   if (status === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
-    const rateErr = new Error(
-      'Gemini API quota or rate limit was reached. Please wait briefly or check your API billing tier in Settings > Secrets.'
+    throw new HttpError(
+      429,
+      'Gemini API quota or rate limit was reached. Please wait briefly or check your API billing tier.'
     );
-    (rateErr as Error & { statusCode?: number }).statusCode = 429;
-    throw rateErr;
   }
 
   if (
@@ -80,18 +81,16 @@ function handleGeminiError(err: unknown): never {
     rawMessage.includes('API_KEY_INVALID') ||
     rawMessage.includes('PERMISSION_DENIED')
   ) {
-    const authErr = new Error(
-      'Gemini API authentication failed. Please verify your GEMINI_API_KEY in Settings > Secrets.'
+    throw new HttpError(
+      502,
+      'Gemini API authentication failed. Please verify the server GEMINI_API_KEY environment variable.'
     );
-    (authErr as Error & { statusCode?: number }).statusCode = 502;
-    throw authErr;
   }
 
-  const upstreamErr = new Error(
+  throw new HttpError(
+    502,
     'Unable to generate a Gemini explanation right now. Please try again in a moment.'
   );
-  (upstreamErr as Error & { statusCode?: number }).statusCode = 502;
-  throw upstreamErr;
 }
 
 function buildContextBlock(
@@ -110,9 +109,11 @@ function buildContextBlock(
   lines.push(`Reliable Data: ${decisionBundle.reliable ? 'YES' : 'NO'}`);
   lines.push(`Locked Scenario: ${decisionBundle.scenario} (${decisionBundle.scenarioTitle})`);
   lines.push(`Scale Used: ${decisionBundle.scaleName}`);
-  lines.push(`AQI Reading & Category: ${decisionBundle.aqiValue ?? 'Unavailable'} (${decisionBundle.aqiCategory})`);
+  lines.push(
+    `AQI Reading & Category: ${decisionBundle.aqiValue ?? 'Unavailable'} (${decisionBundle.aqiCategory})`
+  );
   lines.push(`Decision Basis: ${decisionBundle.decisionBasis}`);
-  lines.push(`Locked Safety Rules (MUST NOT BE OVERRIDDEN):`);
+  lines.push('Locked Safety Rules (MUST NOT BE OVERRIDDEN):');
   for (const rule of decisionBundle.safetyRulesLocked) {
     lines.push(`- ${rule}`);
   }
@@ -122,7 +123,9 @@ function buildContextBlock(
   }
 
   if (decisionBundle.dataValidation.warnings.length > 0) {
-    lines.push(`Data Validation Warnings: ${decisionBundle.dataValidation.warnings.join(' | ')}`);
+    lines.push(
+      `Data Validation Warnings: ${decisionBundle.dataValidation.warnings.join(' | ')}`
+    );
   }
 
   lines.push('--- LIVE ENVIRONMENTAL & HOUSEHOLD CONTEXT ---');
@@ -133,7 +136,9 @@ function buildContextBlock(
   }
 
   if (airQuality) {
-    lines.push(`Provider: ${airQuality.provider} | Observed (UTC): ${airQuality.observedAt ?? 'Unknown'}`);
+    lines.push(
+      `Provider: ${airQuality.provider} | Observed (UTC): ${airQuality.observedAt ?? 'Unknown'}`
+    );
     lines.push(
       `Pollutants: PM2.5=${airQuality.pollutants.pm25.value ?? 'Missing'} µg/m³, PM10=${airQuality.pollutants.pm10.value ?? 'Missing'} µg/m³, NO2=${airQuality.pollutants.no2.value ?? 'Missing'} µg/m³, O3=${airQuality.pollutants.ozone.value ?? 'Missing'} µg/m³, CO=${airQuality.pollutants.co.value ?? 'Missing'} µg/m³`
     );
@@ -144,7 +149,9 @@ function buildContextBlock(
       `Weather (${weather.provider}): ${weather.weatherCondition}, ${weather.temperatureC ?? 'N/A'}°C, RH=${weather.relativeHumidityPct ?? 'N/A'}%, Wind=${weather.windSpeedKmh ?? 'N/A'} km/h`
     );
   } else {
-    lines.push(`Weather Status: ${decisionBundle.dataValidation.weatherStatus} (do not rely on weather modifiers)`);
+    lines.push(
+      `Weather Status: ${decisionBundle.dataValidation.weatherStatus} (do not rely on weather modifiers)`
+    );
   }
 
   if (profile) {
@@ -171,78 +178,19 @@ function buildContextBlock(
 }
 
 /**
- * Always executes the deterministic rule-based decision engine BEFORE calling Gemini
- * so Gemini explains locked safety decisions and never overrides them.
- */
-export async function generateGroundedChatReply(
-  req: ChatRequest
-): Promise<ChatResponse> {
-  const ai = getGeminiClient();
-
-  // Execute rule-based decision layer FIRST
-  const decisionBundle = generateDeterministicRecommendations({
-    airQuality: req.context.airQuality,
-    weather: req.context.weather,
-    profile: req.context.profile,
-    preferredScale: req.context.preferredScale,
-  });
-
-  const contextBlock = buildContextBlock(req.context, decisionBundle);
-
-  const historyLines = req.history
-    .slice(-8)
-    .map((msg) => `${msg.role === 'user' ? 'User' : 'Assistant'}: ${msg.content}`)
-    .join('\n');
-
-  const prompt = [
-    contextBlock,
-    historyLines ? `\nRecent Conversation:\n${historyLines}` : '',
-    `\nCurrent User Question:\n${req.message}`,
-  ]
-    .filter(Boolean)
-    .join('\n');
-
-  try {
-    const response = await ai.models.generateContent({
-      model: MODEL_NAME,
-      contents: prompt,
-      config: {
-        systemInstruction: CHAT_SYSTEM_INSTRUCTION,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.LOW,
-        },
-      },
-    });
-
-    const reply = response.text?.trim();
-    if (!reply) {
-      throw new Error('Gemini returned an empty response. Please try asking again.');
-    }
-
-    return {
-      reply,
-      model: MODEL_NAME,
-      generatedAt: new Date().toISOString(),
-      groundedWithLiveData: decisionBundle.reliable,
-      decisionScenario: decisionBundle.scenario,
-    };
-  } catch (err: unknown) {
-    handleGeminiError(err);
-  }
-}
-
-/**
  * Natural-language explainer for a deterministic RecommendationBundle.
  * Refuses to invoke Gemini for confident advice if data validation failed.
  */
-export async function explainRecommendationBundleWithGemini(input: {
-  location: SelectedLocation | null;
-  airQuality: AirQualityResponse | null;
-  weather: WeatherResponse | null;
-  profile: UserProfile | null;
-  preferredScale: AqiScale;
-}): Promise<RecommendationExplanationResponse> {
-  // Always compute fresh deterministic decision bundle server-side so client cannot tamper with rules
+export async function explainRecommendationBundleWithGemini(
+  input: {
+    location: SelectedLocation | null;
+    airQuality: AirQualityResponse | null;
+    weather: WeatherResponse | null;
+    profile: UserProfile | null;
+    preferredScale: AqiScale;
+  },
+  clientOverride?: Pick<GoogleGenAI, 'models'>
+): Promise<RecommendationExplanationResponse> {
   const decisionBundle = generateDeterministicRecommendations({
     airQuality: input.airQuality,
     weather: input.weather,
@@ -264,35 +212,47 @@ export async function explainRecommendationBundleWithGemini(input: {
     };
   }
 
-  const ai = getGeminiClient();
+  const ai = clientOverride ?? getGeminiClient();
   const contextBlock = buildContextBlock(input, decisionBundle);
+  const configuredModel = process.env.GEMINI_MODEL?.trim();
+  const candidateModels = configuredModel
+    ? [configuredModel]
+    : [PRIMARY_MODEL, ...FALLBACK_MODELS];
 
-  try {
-    const response = await ai.models.generateContent({
-      model: MODEL_NAME,
-      contents: `${contextBlock}\n\nProvide a clear, plain-language explanation of the locked decision scenario and key recommendations above for this household. Do not override any safety rule.`,
-      config: {
-        systemInstruction: EXPLAINER_SYSTEM_INSTRUCTION,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.LOW,
+  let lastErr: unknown = null;
+  for (const model of candidateModels) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: `${contextBlock}\n\nProvide a clear, plain-language explanation of the locked decision scenario and key recommendations above for this household. Do not override any safety rule.`,
+        config: {
+          systemInstruction: EXPLAINER_SYSTEM_INSTRUCTION,
+          thinkingConfig: {
+            thinkingLevel: ThinkingLevel.LOW,
+          },
         },
-      },
-    });
+      });
 
-    const explanation = response.text?.trim();
-    if (!explanation) {
-      throw new Error('Gemini returned an empty explanation.');
+      const explanation = response.text?.trim();
+      if (!explanation) {
+        throw new HttpError(502, 'Gemini returned an empty explanation.');
+      }
+
+      return {
+        explanation,
+        model,
+        scenario: decisionBundle.scenario,
+        scenarioTitle: decisionBundle.scenarioTitle,
+        safetyRulesEnforced: decisionBundle.safetyRulesLocked,
+        generatedAt: new Date().toISOString(),
+      };
+    } catch (err: unknown) {
+      lastErr = err;
+      if (!isRetryableModelAvailabilityError(err)) {
+        handleGeminiError(err);
+      }
     }
-
-    return {
-      explanation,
-      model: MODEL_NAME,
-      scenario: decisionBundle.scenario,
-      scenarioTitle: decisionBundle.scenarioTitle,
-      safetyRulesEnforced: decisionBundle.safetyRulesLocked,
-      generatedAt: new Date().toISOString(),
-    };
-  } catch (err: unknown) {
-    handleGeminiError(err);
   }
+
+  handleGeminiError(lastErr);
 }

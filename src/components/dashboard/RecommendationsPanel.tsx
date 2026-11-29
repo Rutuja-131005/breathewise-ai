@@ -141,9 +141,10 @@ export function RecommendationsPanel({
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-secondary px-3.5 py-2 text-xs font-semibold text-on-secondary hover:bg-on-secondary-fixed-variant disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              aria-label="Recalculate daily air-quality plan"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-secondary px-3.5 py-2 text-xs font-semibold text-on-secondary hover:bg-on-secondary-fixed-variant disabled:opacity-50 whitespace-nowrap cursor-pointer"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>Recalculate</span>
             </button>
           </div>
@@ -234,7 +235,7 @@ export function RecommendationsPanel({
                 <p className="font-mono text-sm font-extrabold">
                   {bundle.aqiValue ?? 'N/A'} · {bundle.aqiCategory}
                 </p>
-                <p className="mt-0.5 opacity-85">
+                <p className="mt-0.5">
                   Confidence: {bundle.dataValidation.confidence === 'high' ? 'High' : 'Reduced (partial data)'}
                 </p>
               </div>
@@ -303,7 +304,10 @@ export function RecommendationsPanel({
             )}
 
             {explanation && (
-              <div className="rounded-xl border border-secondary/35 bg-surface-container-low p-4 space-y-2">
+              <div
+                aria-live="polite"
+                className="rounded-xl border border-secondary/35 bg-surface-container-low p-4 space-y-2"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-secondary">
                     <Bot className="h-4 w-4 shrink-0" aria-hidden="true" />

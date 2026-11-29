@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { InfoModal } from './components/InfoModal';
 import { Navbar, type AppView } from './components/Navbar';
 import type { DocArticle } from './data/breathewiseData';
 import { LandingPage } from './pages/LandingPage';
-import { WorkspacePage, type WorkspaceTab } from './pages/WorkspacePage';
-import { fetchEnvironmentData, fetchRecommendations } from './services/apiClient';
+import type { WorkspaceTab } from './pages/WorkspacePage';
+import {
+  fetchEnvironmentData,
+  fetchRecommendations,
+  isAbortError,
+} from './services/apiClient';
 import {
   loadFilterState,
   loadImpactRecords,
@@ -26,13 +30,16 @@ import type {
   WeatherResponse,
 } from './types/breathewise';
 
+const WorkspacePage = lazy(() =>
+  import('./pages/WorkspacePage').then((m) => ({ default: m.WorkspacePage }))
+);
+
 const VALID_TABS: WorkspaceTab[] = [
   'overview',
   'recommendations',
   'indoor',
   'commute',
   'impact',
-  'assistant',
   'profile',
 ];
 
@@ -48,7 +55,7 @@ export default function App() {
 
   const [airQuality, setAirQuality] = useState<AirQualityResponse | null>(null);
   const [weather, setWeather] = useState<WeatherResponse | null>(null);
-  const [envLoading, setEnvLoading] = useState<boolean>(false);
+  const [envLoading, setEnvLoading] = useState<boolean>(true);
   const [envErrors, setEnvErrors] = useState<{
     airQuality?: string;
     weather?: string;
@@ -67,61 +74,94 @@ export default function App() {
   );
   const [activeDoc, setActiveDoc] = useState<DocArticle | null>(null);
 
+  const envAbortRef = useRef<AbortController | null>(null);
+  const recAbortRef = useRef<AbortController | null>(null);
+  const hasFetchedEnvRef = useRef(false);
+
   const loadEnvironment = useCallback(
     async (targetLocation: SelectedLocation, refresh = false) => {
+      envAbortRef.current?.abort();
+      const controller = new AbortController();
+      envAbortRef.current = controller;
+
       setEnvLoading(true);
       setEnvErrors({});
       try {
-        const bundle = await fetchEnvironmentData(targetLocation, { refresh });
-        setAirQuality(bundle.airQuality);
-        setWeather(bundle.weather);
-        setEnvErrors(bundle.errors ?? {});
-      } catch (err) {
-        setAirQuality(null);
-        setWeather(null);
-        setEnvErrors({
-          general:
-            err instanceof Error
-              ? err.message
-              : 'Unable to retrieve live air quality and weather data.',
+        const bundle = await fetchEnvironmentData(targetLocation, {
+          refresh,
+          signal: controller.signal,
         });
+        if (!controller.signal.aborted) {
+          setAirQuality(bundle.airQuality);
+          setWeather(bundle.weather);
+          setEnvErrors(bundle.errors ?? {});
+        }
+      } catch (err) {
+        if (!controller.signal.aborted && !isAbortError(err)) {
+          setAirQuality(null);
+          setWeather(null);
+          setEnvErrors({
+            general:
+              err instanceof Error
+                ? err.message
+                : 'Unable to retrieve live air quality and weather data.',
+          });
+        }
       } finally {
-        setEnvLoading(false);
+        if (!controller.signal.aborted) {
+          hasFetchedEnvRef.current = true;
+          setEnvLoading(false);
+        }
       }
     },
     []
   );
 
   const loadRecommendations = useCallback(async () => {
+    recAbortRef.current?.abort();
+    const controller = new AbortController();
+    recAbortRef.current = controller;
+
     setRecLoading(true);
     setRecError(null);
     try {
-      const bundle = await fetchRecommendations({
-        airQuality,
-        weather,
-        profile,
-        preferredScale: scale,
-      });
-      setRecommendations(bundle);
-    } catch (err) {
-      setRecError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to compute daily recommendations.'
+      const bundle = await fetchRecommendations(
+        {
+          airQuality,
+          weather,
+          profile,
+          preferredScale: scale,
+        },
+        { signal: controller.signal }
       );
+      if (!controller.signal.aborted) {
+        setRecommendations(bundle);
+      }
+    } catch (err) {
+      if (!controller.signal.aborted && !isAbortError(err)) {
+        setRecError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to compute daily recommendations.'
+        );
+      }
     } finally {
-      setRecLoading(false);
+      if (!controller.signal.aborted) {
+        setRecLoading(false);
+      }
     }
   }, [airQuality, weather, profile, scale]);
 
   useEffect(() => {
     void loadEnvironment(location, false);
+    return () => envAbortRef.current?.abort();
   }, [location, loadEnvironment]);
 
   useEffect(() => {
-    if (!envLoading) {
+    if (!envLoading && hasFetchedEnvRef.current) {
       void loadRecommendations();
     }
+    return () => recAbortRef.current?.abort();
   }, [envLoading, loadRecommendations]);
 
   const handleSelectLocation = (next: SelectedLocation) => {
@@ -180,7 +220,17 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-surface text-on-surface">
-      <Navbar activeView={activeView} onNavigateView={handleNavigateView} />
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2.5 focus:text-sm focus:font-bold focus:text-secondary focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+      <Navbar
+        activeView={activeView}
+        activeTab={workspaceTab}
+        onNavigateView={handleNavigateView}
+      />
 
       {activeView === 'landing' ? (
         <LandingPage
@@ -198,31 +248,40 @@ export default function App() {
           onOpenDoc={setActiveDoc}
         />
       ) : (
-        <WorkspacePage
-          activeTab={workspaceTab}
-          onSelectTab={setWorkspaceTab}
-          location={location}
-          airQuality={airQuality}
-          weather={weather}
-          scale={scale}
-          envLoading={envLoading}
-          envErrors={envErrors}
-          recommendations={recommendations}
-          recLoading={recLoading}
-          recError={recError}
-          profile={profile}
-          impactRecords={impactRecords}
-          filterState={filterState}
-          onSelectLocation={handleSelectLocation}
-          onChangeScale={setScale}
-          onRefreshEnvironment={() => void loadEnvironment(location, true)}
-          onRefreshRecommendations={() => void loadRecommendations()}
-          onSaveProfile={handleSaveProfile}
-          onAddImpactRecord={handleAddImpactRecord}
-          onDeleteImpactRecord={handleDeleteImpactRecord}
-          onClearImpactRecords={handleClearImpactRecords}
-          onSaveFilterState={handleSaveFilterState}
-        />
+        <Suspense
+          fallback={
+            <main className="mx-auto max-w-6xl px-6 py-8 lg:px-8 animate-pulse" aria-busy="true">
+              <div className="h-12 w-64 rounded-lg bg-surface-container-low mb-6" />
+              <div className="h-96 rounded-xl bg-surface-container-low" />
+            </main>
+          }
+        >
+          <WorkspacePage
+            activeTab={workspaceTab}
+            onSelectTab={setWorkspaceTab}
+            location={location}
+            airQuality={airQuality}
+            weather={weather}
+            scale={scale}
+            envLoading={envLoading}
+            envErrors={envErrors}
+            recommendations={recommendations}
+            recLoading={recLoading}
+            recError={recError}
+            profile={profile}
+            impactRecords={impactRecords}
+            filterState={filterState}
+            onSelectLocation={handleSelectLocation}
+            onChangeScale={setScale}
+            onRefreshEnvironment={() => void loadEnvironment(location, true)}
+            onRefreshRecommendations={() => void loadRecommendations()}
+            onSaveProfile={handleSaveProfile}
+            onAddImpactRecord={handleAddImpactRecord}
+            onDeleteImpactRecord={handleDeleteImpactRecord}
+            onClearImpactRecords={handleClearImpactRecords}
+            onSaveFilterState={handleSaveFilterState}
+          />
+        </Suspense>
       )}
 
       <InfoModal article={activeDoc} onClose={() => setActiveDoc(null)} />

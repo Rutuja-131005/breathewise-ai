@@ -264,30 +264,3 @@ export interface FilterMaintenanceState {
   lifespanDays: number;
   dailyHours: number;
 }
-
-export interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp: string;
-}
-
-export interface ChatRequest {
-  message: string;
-  history: Array<{ role: 'user' | 'assistant'; content: string }>;
-  context: {
-    location: SelectedLocation | null;
-    airQuality: AirQualityResponse | null;
-    weather: WeatherResponse | null;
-    profile: UserProfile | null;
-    preferredScale: AqiScale;
-  };
-}
-
-export interface ChatResponse {
-  reply: string;
-  model: string;
-  generatedAt: string;
-  groundedWithLiveData: boolean;
-  decisionScenario?: DecisionScenarioId;
-}

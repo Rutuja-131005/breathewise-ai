@@ -4,6 +4,8 @@ interface RateBucket {
   timestamps: number[];
 }
 
+const MAX_BUCKETS = 5000;
+
 export function createRateLimiter(options: {
   windowMs: number;
   maxRequests: number;
@@ -12,18 +14,29 @@ export function createRateLimiter(options: {
   const buckets = new Map<string, RateBucket>();
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    const forwarded = req.headers['x-forwarded-for'];
-    const rawIp =
-      typeof forwarded === 'string'
-        ? forwarded.split(',')[0].trim()
-        : req.ip || req.socket.remoteAddress || 'unknown';
+    // Rely on Express req.ip (governed by app.set('trust proxy', ...)) rather than
+    // reading spoofable X-Forwarded-For headers directly.
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
     const cutoff = now - options.windowMs;
 
-    let bucket = buckets.get(rawIp);
+    let bucket = buckets.get(clientIp);
     if (!bucket) {
+      if (buckets.size >= MAX_BUCKETS) {
+        for (const [ip, b] of buckets.entries()) {
+          if (b.timestamps.every((ts) => ts <= cutoff)) {
+            buckets.delete(ip);
+          }
+        }
+        if (buckets.size >= MAX_BUCKETS) {
+          const oldestIp = buckets.keys().next().value;
+          if (oldestIp !== undefined) {
+            buckets.delete(oldestIp);
+          }
+        }
+      }
       bucket = { timestamps: [] };
-      buckets.set(rawIp, bucket);
+      buckets.set(clientIp, bucket);
     }
 
     bucket.timestamps = bucket.timestamps.filter((ts) => ts > cutoff);
@@ -42,16 +55,6 @@ export function createRateLimiter(options: {
     }
 
     bucket.timestamps.push(now);
-
-    // Prevent unbounded memory growth across many unique IPs
-    if (buckets.size > 1000) {
-      for (const [ip, b] of buckets.entries()) {
-        if (b.timestamps.every((ts) => ts <= cutoff)) {
-          buckets.delete(ip);
-        }
-      }
-    }
-
     next();
   };
 }
